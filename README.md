@@ -4,142 +4,116 @@
 
 # opview
 
-**English** | [繁體中文](README_zh-TW.md)
+**繁體中文** | [English](#english)
 
-A clone of [openpilot](https://github.com/commaai/openpilot)'s stock onroad UI, built in Flutter for iOS and Android.
-No 3D library needed. All projection is pure 3x3 matrix math in Dart.
+在手機上即時顯示 [openpilot](https://github.com/commaai/openpilot) 的行車畫面：道路影像、預測路徑、車道線、前車與警示，並加上儀表介面、行車提醒和語音助理。支援 Android，介面有繁體中文與英文。
 
-<p align="center">
-  <a href="https://youtube.com/shorts/r0O_RzXd_0k">
-    <img src="https://img.youtube.com/vi/r0O_RzXd_0k/maxresdefault.jpg" width="600" alt="opview demo">
-  </a>
-</p>
+> 畫面與提醒僅供參考，駕駛責任仍在駕駛人。opview 不是 comma.ai 官方產品。
 
-## Usage
+## 功能
 
-1. Connect your phone to the **same WiFi network** as your comma device
-2. Install and open opview
-3. Once the device is onroad, you'll see the live road camera with the full openpilot HUD overlay
+- **行車畫面**：儀表介面、openpilot 原版介面、儀表介面＋資訊框，直向與橫向都能用。
+- **橫向 HUD**：吉米、樣式1、樣式2、樣式3。
+- **3D 道路畫面**：用手機辨識周圍車輛，畫成三線道 3D 模型（Android）。
+- **行車提醒**：前車起步、綠燈起步、停等計時、近距離警示、巡航解除提示。提醒聲可選 Google 語音或提示音。
+- **AI 語音助理**：語音截圖、錄影，查車速、天氣、所在道路，或打開 Google 地圖找附近地點。其他問題由 Gemini 回答，需自備免費金鑰。
+- **離開 APP 時**：背景保留連線與提醒聲，也可顯示懸浮窗，看前車距離與停等狀態。
+- **尋找愛車**：打 P 檔時自動記錄位置，用 Google 地圖標出。
+- **車型選擇**：在主畫面讀取、設定 comma 的車型。
+- **介面配色**：八種配色，質感與簡約兩種樣式。
+- **App 更新**：直接在 App 內檢查並安裝新版。
 
-**Requirements:**
-- [openpilot](https://github.com/commaai/openpilot) with webrtcd enabled (see below), or [dragonpilot](https://github.com/dragonpilot-community/dragonpilot) 0.10.3+
-- Phone and comma device on the same local network
-- The comma device's `webrtcd` service must be reachable on port 5001 (default on stock openpilot)
+## 語言
 
-**Enabling webrtcd on stock openpilot:**
+預設跟隨手機系統語言：中文系統顯示繁體中文，其他語言顯示英文。
 
-In `selfdrive/manager/process_config.py`, find the `webrtcd` and `stream_encoderd` entries and change their condition from `notcar` to `or_(notcar, only_onroad)`:
-```python
-PythonProcess("webrtcd", "system.webrtc.webrtcd", or_(notcar, only_onroad)),
-NativeProcess("stream_encoderd", "system/loggerd", ["./encoderd", "--stream"], or_(notcar, only_onroad)),
-```
+要自己指定，點主畫面右上的地球按鈕，或到「顯示設定 → 語言、帳號與工具 → 介面語言」。切換後立即生效，語音與通知也會跟著換。
 
-**Fixing audio device error (ALSA "Device unavailable"):**
+## 安裝
 
-If you see a `500` error when connecting with a traceback mentioning `pa_linux_alsa.c` and `OSError: [Errno -9985] Device unavailable`, webrtcd is failing to open an audio input device. To fix this, in `system/webrtc/webrtcd.py`, wrap the audio stream initialization in a try/except:
-```python
-# around line 144, change:
-builder.add_audio_stream(AudioInputStreamTrack() if not debug_mode else AudioStreamTrack())
+1. 從 [Releases](https://github.com/herizon1054/opview/releases) 下載 APK 並安裝（Android 5.0 以上）。
+2. 手機和 comma 連到同一個 Wi-Fi，或讓 comma 連上手機熱點。
+3. 在 comma 開啟 opview：sunnypilot 系是 `OpviewEnabled`，dragonpilot 系是 `dp_dev_opview`。
+4. 打開 opview，找到 comma 後按「進入 opview」。車輛發動後就會出現畫面。
 
-# to:
-try:
-    builder.add_audio_stream(AudioInputStreamTrack() if not debug_mode else AudioStreamTrack())
-except OSError:
-    pass
-```
+找不到 comma 時，可以在主畫面手動輸入 IP。
 
-## Architecture
+## comma 端需求
 
-```
-├── assets/
-│   └── logo.png                           # Source icon (generates all app icons)
-├── scripts/
-│   ├── build.sh                           # Build script (Android/iOS)
-│   ├── release.sh                         # Bump version, tag, push (CI publishes)
-│   └── generate_icons.py                  # Icon generator from logo.png
-├── lib/
-│   ├── main.dart                          # Entry point, landscape lock, immersive
-│   ├── app.dart                           # MaterialApp shell, lifecycle (pause/resume)
-│   ├── common/
-│   │   └── transformations.dart           # DEVICE_CAMERAS, rotFromEuler, matmul3x3
-│   ├── selfdrive/ui/
-│   │   ├── ui_state.dart                  # UIState ChangeNotifier, data-driven refresh
-│   │   └── onroad/
-│   │       ├── augmented_road_view.dart   # Main screen, layer stack, border, calibration
-│   │       ├── model_renderer.dart        # Path, lanes, road edges, lead indicators
-│   │       ├── hud_renderer.dart          # Speed display, MAX cruise box, header gradient
-│   │       └── alert_renderer.dart        # Severity-colored alert banners
-│   ├── system/webrtc/
-│   │   ├── webrtc_client.dart             # PeerConnection, H264 SDP preference
-│   │   └── webrtcd_api.dart               # POST /stream SDP exchange
-│   ├── services/
-│   │   ├── discovery.dart                 # Abstract discovery interface
-│   │   ├── transport.dart                 # Abstract transport interface
-│   │   ├── adapter.dart                   # Abstract telemetry adapter interface
-│   │   ├── connection_manager.dart        # Discovery → Transport → Adapter → UIState
-│   │   ├── wake_lock_service.dart         # Screen wake lock toggle (platform channel)
-│   │   └── impl/
-│   │       ├── mdns_discovery.dart        # mDNS/NSD auto-discovery (Bonjour)
-│   │       ├── webrtc_transport.dart      # WebRTC video + data channel
-│   │       └── cereal_adapter.dart        # }{ split, NaN sanitize, JSON decode
-│   └── data/
-│       └── models.dart                    # StreamRequest
-└── test/
-    ├── transformations_test.dart          # Matrix math, camera configs
-    ├── telemetry_parser_test.dart         # (stub)
-    ├── ui_state_test.dart                 # All apply methods, derived values
-    ├── sdp_test.dart                      # H264 SDP rewriting
-    └── models_test.dart                   # Data model serialization
-```
+comma 要能從區網連到 `webrtcd`（port 5001）。車型選擇另外使用 port 5088。
 
-## Build
+要讓其他 openpilot 分支支援 opview，請看 **[移植說明](OPVIEW_PORTING_zh-TW.md)**，參考程式在 `docs/comma_reference/`。
 
-Requires Flutter 3.x.
+## 建置
+
+需要 Flutter 3.38.x。
 
 ```bash
-# Quick build
-scripts/build.sh           # Android (default)
-scripts/build.sh ios       # iOS (requires macOS + Xcode)
-
-# Or manually
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test --exclude-tags golden
 flutter build apk --release
-flutter build ios --release
 ```
 
-## Release
+也可以在 GitHub 的 Actions → CI → Run workflow 建置，APK 在該次執行的 Artifacts。
+
+### 固定簽章
+
+要能直接覆蓋安裝舊版，請在 Settings → Secrets and variables → Actions 設定：
+
+| Secret | 內容 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | keystore 檔案的 base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密碼 |
+| `ANDROID_KEY_ALIAS` | 金鑰別名 |
+| `ANDROID_KEY_PASSWORD` | 金鑰密碼，與 keystore 密碼相同時可省略 |
+
+沒有設定時，每次建置都用不同的臨時金鑰，安裝前要先移除舊版。
+
+### 發佈新版
 
 ```bash
-scripts/release.sh              # bump patch (0.1.0 → 0.1.1)
-scripts/release.sh minor        # bump minor (0.1.0 → 0.2.0)
-scripts/release.sh major        # bump major (0.1.0 → 1.0.0)
-scripts/release.sh 0.3.0        # set explicit version
+scripts/release.sh          # 修訂版號 +1；也可用 minor、major 或指定版號
 ```
 
-This bumps `pubspec.yaml`, commits, tags, and pushes. GitHub Actions CI then builds the APK and creates a GitHub Release automatically.
+腳本會更新版號、建立標籤並推送，GitHub Actions 再建立 Release。有設定固定簽章時，已安裝的 App 會收到更新。
 
-## Platform Notes
+## 授權
 
-- **Android phones/tablets** — works out of the box
-- **Android headunits** — works, `minSdk 21` covers most aftermarket units
-- **iOS** — not yet test built, Bonjour entitlements pre-configured in Info.plist
-- **Android Auto / Apple CarPlay** — not supported. Both platforms restrict apps to navigation, media, messaging, or EV charging categories and enforce template-based UIs with no custom rendering surfaces
+- **opview**：Copyright (c) 2026, Rick Lan（[eFiniLan/opview](https://github.com/eFiniLan/opview)）。限**非商業用途**，修改與散布須保留版權聲明，全文見 [LICENSE](LICENSE)。本專案的修改依同樣條款散布。
+- **第三方元件**：openpilot、flutter_webrtc、LiteRT、EfficientDet 等，見 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) 與 `assets/licenses/`。
 
-## Branches
+---
 
-| Branch | Description |
-|--------|-------------|
-| `main` | Stable release |
-| `perf-optimizations` | Experimental performance improvements |
+## English
 
-## Ported From
+opview shows [openpilot](https://github.com/commaai/openpilot)'s driving view live on your phone: road video, predicted path, lane lines, lead car and alerts, plus a dashboard, driving alerts and a voice assistant. It runs on Android, in English and Traditional Chinese.
 
-| Source | What |
-|--------|------|
-| `openpilot/selfdrive/ui/` | UIState, augmented_road_view, model_renderer, hud_renderer, alert_renderer |
-| `openpilot/common/transformations/` | Camera intrinsics, rotFromEuler, view_frame_from_device_frame |
-| `openpilot/system/webrtc/webrtcd.py` | POST /stream API, data channel format |
-| `dashy` | Video-scale-aware calibration, H264 SDP rewriting, NaN handling, }{ splitting, NSD discovery |
+> The display and alerts are for reference only. The driver is always responsible. opview is not an official comma.ai product.
 
-## License
+### Features
 
-See [LICENSE](LICENSE).
+- **Driving view:** dashboard, stock openpilot, or dashboard with an info box, in portrait and landscape.
+- **Landscape HUD:** Jimmy, Style 1, Style 2 and Style 3.
+- **3D road view:** detects nearby vehicles on the phone and draws them on a three-lane 3D road (Android).
+- **Driving alerts:** lead car moving, green light, stop timer, close-range warning and cruise disengaged, with Google voice or a tone.
+- **AI voice assistant:** take screenshots, record, ask for speed, weather or the current road, or find nearby places in Google Maps. Gemini answers other questions with your own free API key.
+- **Outside the app:** keeps the connection and alert sounds in the background, with an optional floating window.
+- **More:** find my car, car model selection, color themes and in-app updates.
+
+### Language
+
+opview follows the phone's system language: Traditional Chinese on Chinese systems, English on all others. To choose one yourself, tap the globe on the home screen, or go to Display settings → Language & tools → Display language.
+
+### Install
+
+1. Download the APK from [Releases](https://github.com/herizon1054/opview/releases) (Android 5.0 or later).
+2. Put the phone and the comma on the same Wi-Fi, or connect the comma to the phone's hotspot.
+3. Turn on opview on the comma: `OpviewEnabled` on sunnypilot-based branches, `dp_dev_opview` on dragonpilot-based ones.
+4. Open opview and tap "Enter opview" once it finds the comma.
+
+To add opview support to another openpilot branch, see the [porting guide](OPVIEW_PORTING_zh-TW.md) (in Chinese) and the reference code in `docs/comma_reference/`.
+
+### License
+
+Copyright (c) 2026, Rick Lan ([eFiniLan/opview](https://github.com/eFiniLan/opview)). **Non-commercial use only**; keep the copyright notice when you modify or share it. See [LICENSE](LICENSE), [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and `assets/licenses/`.

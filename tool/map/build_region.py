@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """製作一個地區的離線地圖檔（.github/workflows/map-data.yml 呼叫）。
 
-build_region.py list [地區 id …]      → 印出 matrix JSON（不給 = regions.json 全部）
+build_region.py list [地區 id …]      → 印出 matrix JSON（不給 = 全部，missing = 還沒做過的）
 build_region.py build <地區 id>       → 下載 Geofabrik 資料、產生 out/<檔名>.pmtiles 與 out/<id>.json
 build_region.py catalog <舊 maps.json> <meta 資料夾> → 合併成 maps.json
 """
@@ -16,11 +16,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGIONS = json.load(open(os.path.join(HERE, "regions.json"), encoding="utf-8"))
 INDEX = "https://download.geofabrik.de/index-v1-nogeom.json"
+MAPS = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'herizon1054/opview')}/releases/download/map-data/maps.json"
 MAX = 2 * 1024 ** 3 - 1  # GitHub Releases 單檔要小於 2 GiB
 
 
 def curl(url, out):
-    subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-delay", "20", "-o", out, url], check=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "8", "--retry-delay", "30", "--retry-all-errors", "--connect-timeout", "30", "-o", out, url], check=True)
 
 
 def simplify(pts, tol=.004):
@@ -127,10 +128,16 @@ if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "list":
         ids = [r["id"] for r in REGIONS]
-        bad = [a for a in args if a not in ids]
+        bad = [a for a in args if a not in ids and a != "missing"]
         if bad:
             sys.exit(f"::error::regions.json 沒有 {bad}")
-        print(json.dumps(args or ids))
+        if args == ["missing"]:  # 還沒做過的地區（新增一行到 regions.json 後推送時）
+            curl(MAPS, "maps-now.json")
+            have = {m["id"] for m in json.load(open("maps-now.json", encoding="utf-8"))["maps"]}
+            args = [i for i in ids if i not in have]
+            print(json.dumps(args))
+        else:
+            print(json.dumps(args or ids))
     elif cmd == "build":
         build(args[0])
     elif cmd == "catalog":

@@ -227,6 +227,7 @@ void main() {
       map.debugReset(const MapState());
       AppLang.instance.debugSet(LangMode.zh);
       gps.close();
+      rootBundle.clear();
     });
 
     Future<ViewerSettings> open(WidgetTester tester, {bool enabled = true, Size size = const Size(390, 844), bool debug = false}) async {

@@ -77,6 +77,10 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
 
   Future<void> _init() async {
     await _data.load();
+    if (!mounted) return;
+    _data.state.addListener(_onData);
+    _pickRegion();
+    unawaited(_startGps());
     try {
       final d = await rootBundle.loadString('assets/map/style_day.json');
       final n = await rootBundle.loadString('assets/map/style_night.json');
@@ -85,10 +89,6 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     } catch (e) {
       debugPrint('[opview] 地圖樣式讀取失敗：$e');
     }
-    if (!mounted) return;
-    _data.state.addListener(_onData);
-    _pickRegion();
-    await _startGps();
   }
 
   void _onData() { if (mounted) _pickRegion(); }

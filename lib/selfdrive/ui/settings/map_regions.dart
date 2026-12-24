@@ -47,7 +47,7 @@ class MapRegionsDialog extends StatelessWidget {
               ExpansionTile(key: PageStorageKey(g.key), tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(left: 14),
                 shape: const Border(), collapsedShape: const Border(),
                 title: Text(g.key, style: const TextStyle(fontSize: 16)),
-                subtitle: Text(tr('${g.value.length} 個地區，選擇要下載的州', '${g.value.length} regions, choose by state'),
+                subtitle: Text(tr('${g.value.length} 個地區，點開選擇', '${g.value.length} regions, tap to choose'),
                     style: const TextStyle(fontSize: 12.5, color: Colors.white54)),
                 children: [for (final r in g.value) _Row(region: r, state: st)]),
             Padding(padding: const EdgeInsets.only(top: 8), child: Text(

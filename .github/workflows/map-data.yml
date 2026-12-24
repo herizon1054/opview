@@ -23,7 +23,7 @@ on:
 
 concurrency:
   group: map-data
-  cancel-in-progress: true
+  cancel-in-progress: false  # 新的一次等前一次做完，才知道還缺哪些地區
 
 env:
   PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar

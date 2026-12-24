@@ -77,7 +77,7 @@ def build(rid):
     curl(INDEX, "data/index.json")
     want = r.get("geofabrik", rid)
     props = [f["properties"] for f in json.load(open("data/index.json"))["features"]]
-    hit = [p for p in props if p["id"] == want]
+    hit = [p for p in props if p["id"] == want] or [p for p in props if p["id"].endswith("/" + want)]
     if not hit:
         near = [p["id"] for p in props if any(w in p["id"] for w in want.replace("/", "-").split("-"))]
         sys.exit(f"::error::Geofabrik 沒有 {want}，相近的：{near[:20]}")

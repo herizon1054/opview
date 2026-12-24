@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
@@ -13,11 +14,17 @@ import 'package:opview/services/viewer_settings.dart';
 
 import '../../test/golden/mock_ui_state.dart';
 
-/// 沿一條直線等速行駛
-Stream<Position> _drive(double lat, double lon, double heading, double speed) {
+/// 等速行駛；turn > 0 = 每隔這麼多秒右轉一次（看走過的路線）
+Stream<Position> _drive(double lat, double lon, double heading, double speed, {int turn = 0}) {
   final c = StreamController<Position>.broadcast();
   var i = 0;
   Timer.periodic(const Duration(seconds: 1), (_) {
+    if (turn > 0 && i > 0 && i % turn == 0) {
+      lat += speed * i * math.cos(heading * math.pi / 180) / 111320;
+      lon += speed * i * math.sin(heading * math.pi / 180) / 111320 / math.cos(lat * math.pi / 180);
+      heading = (heading + 90) % 360;
+      i = 0;
+    }
     final d = speed * i++;
     c.add(Position(
       latitude: lat + d * math.cos(heading * math.pi / 180) / 111320,
@@ -43,15 +50,20 @@ Future<void> main() async {
     // 第一次開：1 台中白天（建議下載）、2 香港夜晚、5 東京（沒下載 → 提示）
     // 第二次開（飛航模式）：0 台中夜晚、4 英文、3 真的 GPS
     AppLang.instance.debugSet(p == 4 ? LangMode.en : LangMode.zh);
-    OfflineMapView.debugNight = p == 0 || p == 2 || p == 4;
+    OfflineMapView.debugNight = p == 0 || p == 2 || p == 4 || p == 7;
     OfflineMapView.debugPositions = switch (p) {
       0 || 1 || 4 => _drive(24.1640, 120.6415, 122, 13),
+      6 => _drive(24.1640, 120.6415, 30, 13, turn: 12),
+      7 => _drive(24.1640, 120.6415, 122, 13, turn: 15),
       2 => _drive(22.3010, 114.1720, 5, 12),
       5 => _drive(35.6812, 139.7671, 0, 12),
       _ => null,
     };
     // 各版面、配色的外框：1 青綠儀表、2 糖果色、5 原版白天、0 香檳金詳細、4 原版夜間、3 簡約黑
-    final classic = p == 5 || p == 4;
+    // 6、7：橫向混合（白天儀表、夜間原版）
+    if (p >= 6) SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft]);
+    settings.setLandscapeHud(p >= 6 ? LandscapeHud.split : LandscapeHud.off);
+    final classic = p == 5 || p == 4 || p == 7;
     settings.setLayout(classic ? ViewerLayout.classic : p == 0 ? ViewerLayout.detailed : ViewerLayout.dashboard);
     settings.setPalette(switch (p) { 2 => 'candy', 0 => 'gold', 3 => 'black', _ => 'teal' });
     state.modernOverlay = !classic;
@@ -85,5 +97,9 @@ Future<void> main() async {
     go(4);
     await wait(40);
     go(3);
+    await wait(45);
+    go(6);
+    await wait(50);
+    go(7);
   }
 }

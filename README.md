@@ -13,7 +13,7 @@
 ## 功能
 
 - **行車畫面**：儀表介面、openpilot 原版介面、儀表介面＋資訊框，直向與橫向都能用。
-- **橫向 HUD**：吉米、樣式1、樣式2、樣式3。
+- **橫向 HUD**：吉米、樣式1、樣式2、樣式3、混合（左行車、右地圖）。
 - **3D 道路畫面**：用手機辨識周圍車輛，畫成三線道 3D 模型（Android）。
 - **離線地圖**：直向畫面下方顯示地圖，跟著車子移動，下載所在地區後不需要網路（Android）。目前有台灣、日本、韓國、香港、中國大陸、澳洲、紐西蘭、英國、西班牙、葡萄牙、加拿大（分省）、美國（分州）。地圖資料 © OpenStreetMap contributors。
 - **行車提醒**：前車起步、綠燈起步、停等計時、近距離警示、巡航解除提示。提醒聲可選 Google 語音或提示音。
@@ -95,7 +95,7 @@ opview shows [openpilot](https://github.com/commaai/openpilot)'s driving view li
 ### Features
 
 - **Driving view:** dashboard, stock openpilot, or dashboard with an info box, in portrait and landscape.
-- **Landscape HUD:** Jimmy, Style 1, Style 2 and Style 3.
+- **Landscape HUD:** Jimmy, Style 1, Style 2, Style 3 and Split (camera on the left, map on the right).
 - **3D road view:** detects nearby vehicles on the phone and draws them on a three-lane 3D road (Android).
 - **Offline map:** a map below the video in portrait that follows the car. Download your region once, no internet needed after that (Android). Available now: Taiwan, Japan, South Korea, Hong Kong, mainland China, Australia, New Zealand, the United Kingdom, Spain, Portugal, Canada (by province) and the United States (by state). Map data © OpenStreetMap contributors.
 - **Driving alerts:** lead car moving, green light, stop timer, close-range warning and cruise disengaged, with Google voice or a tone.

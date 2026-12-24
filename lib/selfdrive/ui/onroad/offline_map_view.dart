@@ -46,6 +46,13 @@ class OfflineMapView extends StatefulWidget {
   @visibleForTesting
   static bool? debugNight;
 
+  // 直向 / 橫向切換時畫面會重建：位置、縮放、走過的路線留在這裡（App 重開才清空）
+  static MapFollow _follow = MapFollow();
+  static double _zoomOffset = 0;
+  static MapTrail trail = MapTrail();
+  @visibleForTesting
+  static void debugReset() { _follow = MapFollow(); _zoomOffset = 0; trail = MapTrail(); }
+
   @override
   State<OfflineMapView> createState() => _OfflineMapViewState();
 }
@@ -55,7 +62,8 @@ enum _Gps { waiting, ok, weak, denied, deniedForever, off }
 class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObserver {
   static const _viewType = 'org.dragonpilot.opview/map';
 
-  final _follow = MapFollow();
+  MapFollow get _follow => OfflineMapView._follow;
+  int _sentTrail = -1;
   final _data = OfflineMap.instance;
   MethodChannel? _channel;
   StreamSubscription<Position>? _sub;
@@ -63,7 +71,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
   _Gps _gps = _Gps.waiting;
   DateTime? _lastFix;
   bool _night = false;
-  double _zoomOffset = 0;
+  double get _zoomOffset => OfflineMapView._zoomOffset;
   bool _starting = false;
   String? _styleDay, _styleNight;
   String? _mapError;
@@ -182,6 +190,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     _follow.update(lat: p.latitude, lon: p.longitude, speed: p.speed, heading: p.heading);
     if (_gps != _Gps.ok || !_headingUp || first) setState(() => _gps = _Gps.ok);
     if (first) _pickRegion();
+    if (p.accuracy <= 30 && OfflineMapView.trail.add(p.latitude, p.longitude)) _pushTrail();
     _push(first ? 0 : 1000);
   }
 
@@ -254,6 +263,15 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     unawaited(_channel?.invokeMethod<void>('camera', _args(_camera, ms)).catchError((Object _) {}));
   }
 
+  void _pushTrail({bool all = false}) {
+    final t = OfflineMapView.trail;
+    final done = all || t.doneRev != _sentTrail;
+    if (_channel == null) return;
+    _sentTrail = t.doneRev;
+    unawaited(_channel!.invokeMethod<void>('trail', {if (done) 'trail': t.doneJson, 'trail-live': t.liveJson})
+        .catchError((Object _) {}));
+  }
+
   void _created(int id) {
     final ch = _channel = MethodChannel('$_viewType/$id');
     ch.setMethodCallHandler((call) async {
@@ -266,6 +284,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
       }
     });
     _push(0);
+    _pushTrail(all: true);
   }
 
   Widget _map() {
@@ -286,7 +305,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
   // ───── 畫面 ─────
 
   void _zoom(double d) {
-    setState(() => _zoomOffset = (_zoomOffset + d).clamp(-3.0, 2.0).toDouble());
+    setState(() => OfflineMapView._zoomOffset = (_zoomOffset + d).clamp(-3.0, 2.0).toDouble());
     _push(250);
   }
 

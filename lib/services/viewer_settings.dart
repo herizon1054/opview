@@ -5,15 +5,17 @@ import 'alert_sound.dart';
 import 'package:opview/selfdrive/ui/ui_palette.dart';
 import 'package:opview/selfdrive/ui/op_look.dart';
 import 'package:opview/common/i18n.dart';
+import 'package:opview/services/offline_map.dart' show OfflineMap;
 
 enum ViewerLayout { dashboard, classic, detailed }
 
 /// 橫向 HUD 樣式（2026-11-19）：只在橫向、非子母畫面時套用，直向不受影響。
 ///   off：照「介面樣式」（儀表 / 原版）；jimmy：吉米；
+///   split：混合（左邊行車畫面＋儀表卡片、右邊離線地圖，2026-12-25；只有 Android）；
 ///   style1：雙圓錶；style2：六角錶框；style3：中央寶石形。
 /// 順序 = 選單與切換順序；設定存的是名稱，改順序不影響。
 /// 各樣式中央都是相機畫面（不畫 3D 視圖），前車 / 視覺目標以投影方式標記。
-enum LandscapeHud { off, jimmy, style1, style2, style3 }
+enum LandscapeHud { off, jimmy, style1, style2, style3, split }
 
 String landscapeHudLabel(LandscapeHud h) => switch (h) {
   LandscapeHud.off => tr('關閉', 'Off'),
@@ -21,6 +23,7 @@ String landscapeHudLabel(LandscapeHud h) => switch (h) {
   LandscapeHud.style1 => tr('樣式1', 'Style 1'),
   LandscapeHud.style2 => tr('樣式2', 'Style 2'),
   LandscapeHud.style3 => tr('樣式3', 'Style 3'),
+  LandscapeHud.split => tr('混合', 'Split'),
 };
 
 /// 側欄按鈕用的短名稱
@@ -30,6 +33,7 @@ String landscapeHudShort(LandscapeHud h) => switch (h) {
   LandscapeHud.style1 => tr('樣式1', 'Style 1'),
   LandscapeHud.style2 => tr('樣式2', 'Style 2'),
   LandscapeHud.style3 => tr('樣式3', 'Style 3'),
+  LandscapeHud.split => tr('混合', 'Split'),
 };
 
 /// 開發者選項（測試模式）是否顯示：在顯示設定「關於 opview」連點三下切換。
@@ -172,9 +176,10 @@ class ViewerSettings extends ChangeNotifier {
   void setObjectDetection(bool value) {
     objectDetection = value; _prefs?.setBool('viewer_object_detection', value); notifyListeners();
   }
-  /// 側欄「HUD」按鈕 / 雙擊 HUD：關閉 → 吉米 → 樣式1 → 樣式2 → 樣式3 → 關閉
+  /// 側欄「HUD」按鈕 / 雙擊 HUD：關閉 → 吉米 → 樣式1 → 樣式2 → 樣式3 → 混合 → 關閉
   LandscapeHud cycleLandscapeHud() {
-    final next = LandscapeHud.values[(landscapeHud.index + 1) % LandscapeHud.values.length];
+    var next = LandscapeHud.values[(landscapeHud.index + 1) % LandscapeHud.values.length];
+    if (next == LandscapeHud.split && !OfflineMap.supported) next = LandscapeHud.off;
     setLandscapeHud(next);
     return next;
   }

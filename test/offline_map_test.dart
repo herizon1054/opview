@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
+import 'package:opview/selfdrive/ui/onroad/dashboard_hud.dart' show DashboardCard;
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart';
 import 'package:opview/selfdrive/ui/settings/viewer_settings_dialog.dart';
@@ -21,6 +22,7 @@ import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'golden/mock_ui_state.dart';
 
 const _sha = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -59,6 +61,32 @@ void main() {
       expect((g.camera(headingUp: true).lon - 120.6) * 111320 * .9135, closeTo(MapFollow.maxLead, .5));
       final s = MapFollow()..update(lat: 24, lon: 120.6, speed: 0, heading: 0);
       expect(s.camera(headingUp: true).lat, 24);
+    });
+
+    test('trail: straight parts merge, turns add points, gaps start a new line, stops add nothing', () {
+      final t = MapTrail();
+      const m = 1 / 111320;
+      for (var i = 0; i <= 10; i++) { t.add(24 + i * 10 * m, 120); } // 直走 100 m
+      expect(t.points, 2);
+      expect(t.add(24 + 101 * m, 120), isFalse); // 停等飄移
+      for (var i = 1; i <= 5; i++) { t.add(24 + 100 * m, 120 + i * 10 * m); } // 右轉
+      expect(t.points, 3);
+      final rev = t.doneRev;
+      t.add(24.1, 120.1); // 出隧道：離太遠
+      expect(t.doneRev, rev + 1);
+      t.add(24.1 + 20 * m, 120.1);
+      expect((jsonDecode(t.doneJson)['coordinates'] as List).length, 1);
+      expect((jsonDecode(t.liveJson)['coordinates'] as List).single, hasLength(2));
+      t.clear();
+      expect(t.points, 0);
+    });
+
+    test('trail: long drives stay bounded and chunks connect', () {
+      final t = MapTrail();
+      for (var i = 0; i < 30000; i++) { t.add(20 + i * .0002, 120 + (i.isEven ? 0 : .0002)); } // 一直轉彎
+      expect(t.points, lessThanOrEqualTo(MapTrail.maxPoints + MapTrail.chunk));
+      final lines = jsonDecode(t.doneJson)['coordinates'] as List;
+      expect((lines[0] as List).last, (lines[1] as List).first);
     });
 
     test('zooms out with speed, continuous', () {
@@ -235,6 +263,7 @@ void main() {
     String? style;
     setUp(() {
       SharedPreferences.setMockInitialValues({});
+      OfflineMapView.debugReset();
       gps = StreamController<Position>.broadcast();
       map.clientFactory = () => MockClient((_) async => throw const SocketException('x'));
       map.debugReset(MapState(installed: [_tw], catalog: [_tw, _jp]), dir: '/data/x');
@@ -325,6 +354,46 @@ void main() {
         expect(tester.takeException(), isNull);
         await close(tester);
       }
+    });
+
+    testWidgets('landscape split: camera and card left, map right; trail and zoom survive rotation', (tester) async {
+      Future<void> pumpAt(Size size, ViewerSettings s, UIState state) async {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(),
+            home: AugmentedRoadView(uiState: state, settings: s, onExit: () {})));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(); await tester.pump();
+      }
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() { tester.view.resetPhysicalSize(); tester.view.resetDevicePixelRatio(); });
+      final s = ViewerSettings()..landscapeHud = LandscapeHud.split; // 直向地圖開關沒開也可以用
+      for (final modern in [true, false]) {
+        final state = createMockUIState()..modernOverlay = modern;
+        for (final size in const [Size(844, 390), Size(740, 360), Size(1280, 480), Size(1024, 768)]) {
+          await pumpAt(size, s, state);
+          expect(tester.takeException(), isNull, reason: '$size modern=$modern');
+          final r = tester.getRect(find.byType(OfflineMapView));
+          expect(r.left, greaterThan(size.width * .4));
+          expect(r.right, greaterThan(size.width - 12));
+          expect(r.width, greaterThan(200), reason: '$size');
+          expect(find.byType(DashboardCard), modern ? findsOneWidget : findsNothing, reason: '$size');
+          if (modern) expect(tester.getRect(find.byType(DashboardCard)).right, lessThan(r.left));
+        }
+        await close(tester);
+      }
+      final state = createMockUIState();
+      s.mapEnabled = true;
+      await pumpAt(const Size(844, 390), s, state);
+      gps.add(_pos(24.16, 120.65, speed: 12, heading: 45));
+      await tester.pump();
+      gps.add(_pos(24.161, 120.65, speed: 12, heading: 0));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.add)); await tester.pump();
+      final z = cam!.zoom;
+      await pumpAt(const Size(390, 844), s, state);
+      expect(cam!.zoom, closeTo(z, .01));
+      expect(OfflineMapView.trail.points, 2);
+      await close(tester);
     });
 
     testWidgets('hidden in pro debug mode, in landscape and when there is no room', (tester) async {

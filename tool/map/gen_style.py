@@ -15,7 +15,7 @@ DAY = dict(
     trunk="#FFBF5E", motorway="#F59A4A", tunnel="#E9E5DD",
     text="#2B2F36", halo="#FFFFFF", place="#3A4150", water_text="#3B7199", poi="#5C6370", arrow="#8A857C",
     fuel="#C2410C", market="#15803D", conv="#7C3AED", charge="#0E7490", hospital="#DC2626", police="#1E3A8A", parking="#0369A1", public="#9D174D", station="#2563EB",
-    ref_m="#0F7A43", ref_t="#1D4ED8", ref_text="#FFFFFF",
+    trail="#A9AFB6", ref_m="#0F7A43", ref_t="#1D4ED8", ref_text="#FFFFFF",
 )
 NIGHT = dict(
     land="#10161D", green="#15261E", water="#0E2A3F", building="#1A222B", rail="#47515C",
@@ -23,10 +23,11 @@ NIGHT = dict(
     trunk="#8A7448", motorway="#B07A3A", tunnel="#1E2730",
     text="#E3E8ED", halo="#0B1015", place="#F2F5F8", water_text="#6FA5C9", poi="#A5B0BB", arrow="#8E9BA7",
     fuel="#FB923C", market="#4ADE80", conv="#C4B5FD", charge="#67E8F9", hospital="#F87171", police="#93A8FF", parking="#38BDF8", public="#F9A8D4", station="#60A5FA",
-    ref_m="#0F6B3C", ref_t="#1E40AF", ref_text="#FFFFFF",
+    trail="#C9CFD5", ref_m="#0F6B3C", ref_t="#1E40AF", ref_text="#FFFFFF",
 )
 
 FONT = ["opview"]
+EMPTY = {"type": "FeatureCollection", "features": []}
 NAME = "__NAME__"
 SHOP = "__SHOP__"  # 品牌 → 店名 → 種類
 
@@ -109,6 +110,10 @@ def style(c):
         add(f"bridge-{i}", "line", "road", {"line-color": c[col], "line-width": width(w)}, cap,
             ["all", kinds(*k), bridge], mz)
 
+    # 走過的路線（淺灰）：畫在道路上、文字下；資料由 App 送進來（OpviewMap.kt）
+    for src in ("trail", "trail-live"):
+        layers.append({"id": src, "type": "line", "source": src, "layout": {"line-cap": "round", "line-join": "round"},
+                       "paint": {"line-color": c["trail"], "line-width": zoom(10, 3, 14, 5, 16, 7.5, 18, 13)}})
     halo = {"text-halo-color": c["halo"], "text-halo-width": 1.6}
     # 單行道箭頭
     add("oneway", "symbol", "road", {"text-color": c["arrow"]},
@@ -165,7 +170,9 @@ def style(c):
 
     return {"version": 8, "name": "opview", "glyphs": "asset://flutter_assets/assets/map/fonts/{fontstack}/{range}.pbf",
             "sources": {"map": {"type": "vector", "url": "pmtiles://__PMTILES__",
-                                "attribution": "\u00a9 OpenStreetMap contributors"}},
+                                "attribution": "\u00a9 OpenStreetMap contributors"},
+                        "trail": {"type": "geojson", "data": EMPTY, "tolerance": 0},
+                        "trail-live": {"type": "geojson", "data": EMPTY, "tolerance": 0}},
             "layers": layers}
 
 

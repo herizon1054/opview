@@ -3,7 +3,7 @@
 PKG=org.dragonpilot.opview
 shot() {
   adb exec-out screencap -p > "$1.png"
-  convert "$1.png" -resize 420x -quality 62 "$1.jpg"
+  convert "$1.png" -resize "$(case $1 in *split*) echo 900x;; *) echo 420x;; esac)" -quality 62 "$1.jpg"
   echo "SHOT $1 $(base64 -w0 "$1.jpg")"
 }
 adb install -r build/app/outputs/flutter-apk/app-profile.apk || exit 1
@@ -27,6 +27,8 @@ wait_log "phase 3"
 adb emu geo fix 121.5170 25.0478
 sleep 6; adb emu geo fix 121.5172 25.0479
 sleep 14; shot 7_offline_real_gps
+wait_log "phase 6"; sleep 38; shot 8_split_day
+wait_log "phase 7"; sleep 38; shot 9_split_night
 adb shell dumpsys gfxinfo $PKG | grep -i "janky\|percentile" | head -8
 adb shell dumpsys meminfo $PKG | grep -i "TOTAL PSS\|Graphics\|Native Heap" | head -5
 echo "=== log"; adb logcat -d | grep -iE "flutter|opview-map|Mbgl|maplibre|AndroidRuntime|FATAL" | grep -v "SHOT" | tail -90

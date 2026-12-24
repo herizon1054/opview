@@ -73,7 +73,8 @@ String get _helpLandscapeHud => tr('橫向時改用車用儀表風格的畫面�
     '・吉米：左 SPEED、右 GEAR 兩塊斜切面板；上方巡航、前車距離、方向盤角度、跟車個性、GPU\n'
     '・樣式1：雙圓錶；左車速與加速度小錶，右力道錶、溫度小錶與擋位；上方巡航 / 前車 / 跟車時距，下方狀態列\n'
     '・樣式2：六角錶框；左車速刻度與 G 力，右加速 / 回收力道與 OP 裝置狀態卡；下角溫度與 CPU 小錶\n'
-    '・樣式3：中央寶石形道路畫面（兩側尖角，長條螢幕拉長），外圈 0–10 刻度顯示力道；左車速與擋位；右 G 力錶，中間是雷達點（前方目標相對位置，含 leadsV3）\n\n'
+    '・樣式3：中央寶石形道路畫面（兩側尖角，長條螢幕拉長），外圈 0–10 刻度顯示力道；左車速與擋位；右 G 力錶，中間是雷達點（前方目標相對位置，含 leadsV3）\n'
+    '・混合：左邊行車畫面與儀表卡片，右邊離線地圖（跟著車子移動）\n\n'
     '【顯示位置】\n'
     '・相機畫面：車輛用投影方式標記（地面足跡＋車身框＋距離）\n'
     '・前車 L1 一律標記；第二前車 L2 與純視覺目標，視覺信心度 40% 以上才標記\n'
@@ -96,7 +97,8 @@ String get _helpLandscapeHud => tr('橫向時改用車用儀表風格的畫面�
         '・Jimmy: slanted SPEED and GEAR panels; cruise, lead distance, steering angle, following personality and GPU on top\n'
         '・Style 1: two round dials; speed and acceleration on the left, power, temperature and gear on the right; cruise / lead / headway on top, status bar below\n'
         '・Style 2: hexagonal frames; speed scale and G-force on the left, acceleration / regen and OP device card on the right; small temperature and CPU gauges in the corners\n'
-        '・Style 3: gem-shaped road view (stretched on long screens) with a 0–10 ring for power; speed and gear on the left; G-force dial on the right with radar points inside (target positions, including leadsV3)\n\n'
+        '・Style 3: gem-shaped road view (stretched on long screens) with a 0–10 ring for power; speed and gear on the left; G-force dial on the right with radar points inside (target positions, including leadsV3)\n'
+        '・Split: camera view and dashboard card on the left, offline map on the right\n\n'
         '【On screen】\n'
         '・Camera view: cars are marked by projection (ground footprint, body box and distance)\n'
         '・Lead L1 is always marked; second lead L2 and vision-only targets need at least 40% confidence\n'
@@ -425,6 +427,7 @@ String get _helpMap => tr('直向 opview 儀表卡片下方的空白處顯示地
     '・需要手機定位權限\n\n'
     '【注意】\n'
     '・可以下載多個地區，依位置自動切換\n'
+    '・走過的路線用淺灰色顯示，重開 opview 就清除\n'
     '・沒有即時路況，也不能導航\n'
     '・只顯示在手機上，不會傳給 comma，也不影響車輛控制\n'
     '・會多用一些電；離開 opview 時自動停止\n'
@@ -434,6 +437,7 @@ String get _helpMap => tr('直向 opview 儀表卡片下方的空白處顯示地
         '・Needs the location permission\n\n'
         '【Notes】\n'
         '・You can download several regions, the map switches by location\n'
+        '・The route you drove is shown in light gray and cleared when opview restarts\n'
         '・No live traffic and no navigation\n'
         '・Shown on the phone only. Nothing is sent to comma and vehicle control is not affected\n'
         '・Uses some extra battery, stops when you leave opview\n'
@@ -1408,7 +1412,7 @@ class _ViewerSettingsDialogState extends State<ViewerSettingsDialog> {
             onChanged: settings.setLayout),
           _choice<LandscapeHud>(context, icon: const Icon(Icons.screen_rotation), title: tr('橫向 HUD', 'Landscape HUD'),
             help: _helpLandscapeHud, value: settings.landscapeHud,
-            options: [for (final h in LandscapeHud.values) (h, landscapeHudLabel(h))],
+            options: [for (final h in LandscapeHud.values) if (h != LandscapeHud.split || OfflineMap.supported) (h, landscapeHudLabel(h))],
             onChanged: settings.setLandscapeHud),
           // 介面配色：2026-11-16 移到主畫面「介面配色」按鈕（palette_picker.dart）
           _switch(icon: const Icon(Icons.speed), title: tr('顯示儀表卡片', 'Show dashboard card'), help: _helpHudCard,
@@ -1429,9 +1433,9 @@ class _ViewerSettingsDialogState extends State<ViewerSettingsDialog> {
           if (OfflineMap.supported) ...[
             _Section(tr('離線地圖', 'Offline map')),
             _switch(icon: const Icon(Icons.map_outlined), title: tr('下方顯示地圖', 'Map below the video'), help: _helpMap,
-              status: settings.mapEnabled && settings.debugMode ? tr('專業除錯模式中不顯示', 'Hidden in pro debug mode') : tr('只有直向畫面', 'Portrait only'),
+              status: settings.mapEnabled && settings.debugMode ? tr('專業除錯模式中不顯示', 'Hidden in pro debug mode') : tr('只有直向；橫向請把「橫向 HUD」選成混合', 'Portrait. For landscape, set Landscape HUD to Split'),
               value: settings.mapEnabled, onChanged: settings.setMapEnabled),
-            if (settings.mapEnabled) ...[
+            if (settings.mapEnabled || settings.landscapeHud == LandscapeHud.split) ...[
               _choice<bool>(context, indent: true, title: tr('地圖方向', 'Map direction'), value: settings.mapHeadingUp,
                 options: [(true, tr('車頭朝上', 'Heading up')), (false, tr('北方朝上', 'North up'))],
                 onChanged: settings.setMapHeadingUp),

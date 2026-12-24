@@ -349,7 +349,7 @@ class AssistantOverlay extends StatelessWidget {
       LandscapeHud.style2 => u * .13,
       LandscapeHud.style1 => (() { final g = Style1Geometry(size); return g.left.dx + g.r * .17; })(),
       LandscapeHud.style3 => 8.0,
-      LandscapeHud.off => 12.0,
+      LandscapeHud.off || LandscapeHud.split => 12.0,
     };
   }
 

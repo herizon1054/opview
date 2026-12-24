@@ -23,6 +23,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.sources.GeoJsonSource
 
 /**
  * 直向 opview 下方的離線地圖（MapLibre Native）。
@@ -60,6 +61,8 @@ class OpviewMap private constructor(
     private var style: String? = args["style"] as? String
     /** 最後一次的鏡頭（地圖還沒準備好、或高度改變時重套） */
     private var last: Map<*, *> = args
+    /** 走過的路線（GeoJSON）：固定部分、最新一段；換日夜樣式後要重套 */
+    private val trail = HashMap<String, String>()
     private var started = false
     private var resumed = false
     private var disposed = false
@@ -117,12 +120,27 @@ class OpviewMap private constructor(
                 style?.let { applyStyle(it) }
                 result.success(null)
             }
+            "trail" -> {
+                val a = call.arguments as? Map<*, *>
+                for (k in arrayOf("trail", "trail-live")) (a?.get(k) as? String)?.let { trail[k] = it; applyTrail(k) }
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
 
     private fun applyStyle(json: String) {
-        map?.setStyle(Style.Builder().fromJson(json)) { if (!disposed) send("ready", null) }
+        map?.setStyle(Style.Builder().fromJson(json)) {
+            if (!disposed) {
+                trail.keys.forEach { applyTrail(it) }
+                send("ready", null)
+            }
+        }
+    }
+
+    private fun applyTrail(id: String) {
+        val s = map?.style ?: return // 樣式還在載入：載入完會重套
+        if (s.isFullyLoaded) s.getSourceAs<GeoJsonSource>(id)?.setGeoJson(trail[id] ?: return)
     }
 
     private fun position(a: Map<*, *>, h: Int?): CameraPosition {

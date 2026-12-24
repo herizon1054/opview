@@ -49,5 +49,6 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swiftshader_indirect 會讓地圖文字消失或變黃（模擬器驅動問題），要用 swangle
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tool/map/emulator_test.sh

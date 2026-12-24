@@ -43,11 +43,11 @@ ROADS = [
     ("track", ["track", "pedestrian"], "minor", (13, .5, 16, 3, 18, 9), 1, 14),
     ("service", ["service"], "minor", (13, .5, 16, 4, 18, 12), 1.5, 14),
     ("minor", ["unclassified", "residential", "living_street"], "minor", (12, .5, 15, 5, 16, 9, 18, 26), 2, 12),
-    ("tertiary", ["tertiary", "tertiary_link"], "mid", (10, .5, 13, 2.5, 16, 13, 18, 34), 2, 10),
-    ("secondary", ["secondary", "secondary_link"], "secondary", (9, .5, 13, 3.5, 16, 16, 18, 38), 2, 9),
-    ("primary", ["primary", "primary_link"], "primary", (8, .6, 13, 4, 16, 18, 18, 42), 2, 8),
-    ("trunk", ["trunk", "trunk_link"], "trunk", (6, .6, 13, 4.5, 16, 18, 18, 42), 2, 6),
-    ("motorway", ["motorway", "motorway_link"], "motorway", (6, .8, 13, 5, 16, 19, 18, 44), 2, 6),
+    ("tertiary", ["tertiary", "tertiary_link"], "mid", (10, .5, 13, 2.5, 16, 12, 18, 30), 2, 10),
+    ("secondary", ["secondary", "secondary_link"], "secondary", (9, .5, 13, 3.2, 16, 13, 18, 32), 2, 9),
+    ("primary", ["primary", "primary_link"], "primary", (8, .6, 13, 3.6, 16, 14, 18, 34), 2, 8),
+    ("trunk", ["trunk", "trunk_link"], "trunk", (6, .6, 13, 4, 16, 14, 18, 34), 2, 6),
+    ("motorway", ["motorway", "motorway_link"], "motorway", (6, .8, 13, 4.5, 16, 15, 18, 36), 2, 6),
 ]
 
 
@@ -119,7 +119,7 @@ def style(c):
         big = i in ("primary", "trunk", "motorway", "secondary")
         add(f"name-{i}", "symbol", "road", {"text-color": c["text"], **halo},
             {"symbol-placement": "line", "symbol-spacing": 170, "text-field": NAME, "text-font": FONT,
-             "text-size": ["interpolate", ["linear"], ["zoom"], 13, 12 if big else 11, 17, 18 if big else 15],
+             "text-size": ["interpolate", ["linear"], ["zoom"], 13, 14 if big else 12, 17, 20 if big else 17],
              "text-max-angle": 35, "text-rotation-alignment": "map", "text-pitch-alignment": "viewport",
              "text-padding": 6}, kinds(*k), {"service": 16, "minor": 15, "tertiary": 14}.get(i, 13))
     for i, k, col in (("trunk", ["trunk", "primary"], "ref_t"), ("motorway", ["motorway"], "ref_m")):
@@ -132,7 +132,7 @@ def style(c):
     important = kinds("fuel", "charging_station", "hospital", "station", "motorway_junction", "rest_area", "services")
     for i, flt, mz in (("poi-main", important, 14), ("poi", ["!", important], 16)):
         add(i, "symbol", "poi", {"text-color": poi_color, **halo},
-            {"text-field": ["concat", "\u2022\n", NAME], "text-font": FONT, "text-size": 12.5, "text-max-width": 8,
+            {"text-field": ["concat", "\u2022\n", NAME], "text-font": FONT, "text-size": 13.5, "text-max-width": 8,
              "text-anchor": "top", "text-offset": [0, -.8], "text-padding": 8}, flt, mz)
     add("place-small", "symbol", "place", {"text-color": c["poi"], **halo},
         {"text-field": NAME, "text-font": FONT, "text-size": 13, "text-padding": 10},

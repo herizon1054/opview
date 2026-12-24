@@ -320,7 +320,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
         if (st.phase == MapPhase.downloading)
           LinearProgressIndicator(value: st.progress)
         else ...[
-          Text(st.message ?? tr('台灣全區約 55 MB，下載一次，之後不需要網路', 'All of Taiwan, about 55 MB. Download once, no internet needed after that'),
+          Text(st.message ?? tr('台灣全區約 55 MB\n下載一次，之後不需要網路', 'All of Taiwan, about 55 MB\nDownload once, no internet needed after that'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: st.error ? const Color(0xFFE5484D) : fg.withValues(alpha: .75))),
           const SizedBox(height: 10),

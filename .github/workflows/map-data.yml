@@ -1,0 +1,68 @@
+# 離線地圖檔：OpenStreetMap 台灣資料 → opview 用的向量地圖（PMTiles）→ 放到 Releases 的 map-data
+#   App（行車畫面 → 離線地圖）從 releases/download/map-data/map.json 讀版本、大小、檢查碼後下載一次，之後不需要網路
+#   更新地圖：Actions → Map data → Run workflow
+#   map-data 固定是 prerelease，不會變成 latest（App 自動更新讀的是 latest，不能被蓋掉）
+name: Map data
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [map-test]
+    paths:
+      - tool/map/opview-map.yml
+      - .github/workflows/map-data.yml
+
+concurrency:
+  group: map-data
+  cancel-in-progress: true
+
+env:
+  PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar
+  PLANETILER_SHA256: f310bd0413e2e4512b27f4046d418664e8e1d3bf31603c2a70e23de06c167e4d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 產生地圖檔
+        run: |
+          curl -fsSL --retry 5 -o planetiler.jar "$PLANETILER"
+          echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum -c
+          java -Xmx5g -jar planetiler.jar generate-custom --schema=tool/map/opview-map.yml \
+            --area=taiwan --bounds=118.0,21.7,122.3,26.5 --maxzoom=14 --download --force \
+            --output=taiwan.pmtiles 2>&1 | tail -n 80
+
+      - name: map.json
+        run: |
+          size=$(stat -c%s taiwan.pmtiles)
+          [ "$size" -gt 10000000 ] || { echo "::error::地圖檔太小（$size）"; exit 1; }
+          sha=$(sha256sum taiwan.pmtiles | cut -d' ' -f1)
+          ver=$(date -u +%Y%m%d)
+          name="taiwan-$ver-${sha::8}.pmtiles"
+          mv taiwan.pmtiles "$name"
+          printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' "$ver" "$name" "$size" "$sha" | tee map.json
+          echo "地圖檔：$name（$((size / 1048576)) MB）" >> "$GITHUB_STEP_SUMMARY"
+
+      # 先放新地圖檔、最後才換 map.json，再清掉舊檔：中途失敗時 App 讀到的仍是完整的舊版
+      - name: 放到 Releases（map-data）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view map-data >/dev/null 2>&1 || gh release create map-data --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "離線地圖（台灣）" \
+            --notes "opview 離線地圖用的資料，App 會自己下載，不需要手動安裝。地圖資料 © OpenStreetMap contributors（ODbL 1.0）。"
+          new=$(ls taiwan-*.pmtiles)
+          gh release upload map-data "$new" --clobber
+          gh release upload map-data map.json --clobber
+          gh release view map-data --json assets -q '.assets[].name' | grep '^taiwan-' | grep -vx "$new" | while read -r old; do
+            gh release delete-asset map-data "$old" --yes
+          done

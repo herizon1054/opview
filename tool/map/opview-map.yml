@@ -1,0 +1,233 @@
+# opview 離線地圖的圖資內容（planetiler custom schema）
+#   只留開車看得到的東西：道路、水域、綠地、建物、鐵路、地名、少量地標 → 檔案小、畫得快
+#   產生方式：.github/workflows/map-data.yml（GitHub Actions）
+schema_name: opview
+schema_description: opview offline driving map
+attribution: '&copy; OpenStreetMap contributors'
+args:
+  area:
+    description: Geofabrik area
+    default: taiwan
+sources:
+  ocean:
+    type: shapefile
+    url: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+  osm:
+    type: osm
+    url: '${ "geofabrik:" + args.area }'
+definitions:
+  names:
+  - &name
+    key: name
+  - &name_en
+    key: name_en
+    tag_value: name:en
+layers:
+- id: water
+  features:
+  - source: ocean
+    geometry: polygon
+    min_zoom: 5
+    attributes:
+    - key: kind
+      value: ocean
+  - source: osm
+    geometry: polygon
+    min_zoom: 7
+    include_when:
+      natural: water
+      waterway: [riverbank, dock]
+      landuse: [reservoir, basin]
+    attributes:
+    - key: kind
+      value: water
+  tile_post_process:
+    merge_polygons:
+      min_area: 1
+- id: waterway
+  features:
+  - source: osm
+    geometry: line
+    min_zoom:
+      default_value: 13
+      overrides:
+        9:
+          waterway: river
+        12:
+          waterway: canal
+    include_when:
+      waterway: [river, canal, stream]
+    exclude_when:
+      tunnel: [yes, culvert]
+    attributes:
+    - key: kind
+      type: match_value
+  tile_post_process:
+    merge_line_strings:
+      min_length: 2
+      tolerance: 0.5
+      buffer: 4
+- id: green
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 8
+    include_when:
+      natural: [wood, scrub]
+      landuse: [forest, grass, recreation_ground, cemetery, village_green]
+      leisure: [park, garden, golf_course, nature_reserve]
+    exclude_when:
+      # 山區大面積保護區不當成公園
+      leisure: nature_reserve
+    attributes:
+    - key: kind
+      type: match_value
+  tile_post_process:
+    merge_polygons:
+      min_area: 4
+- id: building
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 14
+    include_when:
+      building: __any__
+    exclude_when:
+      building: [no, roof]
+  tile_post_process:
+    merge_polygons:
+      min_area: 4
+- id: rail
+  features:
+  - source: osm
+    geometry: line
+    min_zoom:
+      default_value: 11
+      overrides:
+        13:
+          railway: [subway, light_rail, tram, monorail]
+    include_when:
+      railway: [rail, narrow_gauge, subway, light_rail, tram, monorail]
+    exclude_when:
+      service: __any__
+    attributes:
+    - key: kind
+      type: match_value
+    - key: tunnel
+      value: 1
+      include_when:
+        tunnel: yes
+  tile_post_process:
+    merge_line_strings:
+      min_length: 1
+      tolerance: 0.3
+      buffer: 4
+- id: road
+  features:
+  - source: osm
+    geometry: line
+    min_size: 0
+    min_zoom:
+      default_value: 14
+      overrides:
+        6:
+          highway: [motorway, trunk]
+        8:
+          highway: primary
+        10:
+          highway: [secondary, motorway_link, trunk_link]
+        11:
+          highway: tertiary
+        12:
+          highway: [primary_link, secondary_link, tertiary_link]
+        13:
+          highway: [unclassified, residential, living_street]
+    include_when:
+      highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link,
+        secondary, secondary_link, tertiary, tertiary_link,
+        unclassified, residential, living_street, service, pedestrian, track]
+    exclude_when:
+      area: yes
+      service: [parking_aisle, drive-through, emergency_access]
+    attributes:
+    - key: kind
+      type: match_value
+    - <<: *name
+      min_zoom: 12
+    - <<: *name_en
+      min_zoom: 12
+    - key: ref
+      min_zoom: 9
+    - key: oneway
+      min_zoom: 14
+      value: 1
+      include_when:
+        oneway: [yes, '1', 'true']
+    - key: oneway
+      min_zoom: 14
+      value: -1
+      include_when:
+        oneway: ['-1', reverse]
+    - key: bridge
+      min_zoom: 12
+      value: 1
+      include_when:
+        bridge: [yes, viaduct]
+    - key: tunnel
+      min_zoom: 12
+      value: 1
+      include_when:
+        tunnel: yes
+  tile_post_process:
+    merge_line_strings:
+      min_length: 0
+      tolerance: 0.2
+      buffer: 6
+- id: place
+  features:
+  - source: osm
+    geometry: point
+    min_zoom:
+      default_value: 12
+      overrides:
+        6:
+          place: city
+        8:
+          place: county
+        9:
+          place: town
+        11:
+          place: [suburb, village]
+    include_when:
+      place: [city, county, town, suburb, village, quarter, neighbourhood, hamlet]
+    exclude_when:
+      name: ''
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+- id: poi
+  features:
+  - source: osm
+    geometry: innermost_point
+    min_zoom:
+      default_value: 14
+      overrides:
+        13:
+          railway: station
+          highway: motorway_junction
+    include_when:
+      amenity: [fuel, hospital, police, charging_station, university, college, school, townhall]
+      railway: station
+      highway: [motorway_junction, rest_area, services]
+      tourism: [attraction, museum]
+      shop: [mall, department_store, supermarket]
+    exclude_when:
+      name: ''
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+    - key: ref

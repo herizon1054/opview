@@ -3,6 +3,7 @@
   {"id": "japan", "zh": "日本", "en": "Japan"},
   {"id": "south-korea", "zh": "韓國", "en": "South Korea"},
   {"id": "hong-kong", "zh": "香港", "en": "Hong Kong"},
+  {"id": "china", "zh": "中國大陸", "en": "China (mainland)"},
   {"id": "australia", "zh": "澳洲", "en": "Australia"},
   {"id": "new-zealand", "zh": "紐西蘭", "en": "New Zealand"},
   {"id": "united-kingdom", "zh": "英國", "en": "United Kingdom"},

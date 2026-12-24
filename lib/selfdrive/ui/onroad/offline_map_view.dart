@@ -1,0 +1,353 @@
+// 直向 opview 下方的離線地圖：跟著車子移動，車頭朝上（或北方朝上），日夜自動換色
+//
+//   畫圖：Android MapLibre（OpviewMap.kt），地圖檔、樣式、字型都在手機裡（services/offline_map.dart）
+//   定位：手機 GPS，每秒一次；鏡頭用 1 秒等速滑到預估位置
+//   車子箭頭疊在固定位置，移動的是地圖。不能用手拖曳（避免行車中操作），只有 ＋、－、方向三個按鈕
+//   地圖只供參考：不會傳給 comma，也不影響車輛控制
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:opview/common/i18n.dart';
+import 'package:opview/services/map_follow.dart';
+import 'package:opview/services/offline_map.dart';
+import 'package:opview/services/viewer_settings.dart';
+
+/// 車子在地圖上的高度比例（和 OpviewMap.kt 的 CAR_Y 相同）
+const mapCarY = .68;
+
+class OfflineMapView extends StatefulWidget {
+  final ViewerSettings settings;
+  /// 地圖最小高度：不到就不顯示
+  static const double minHeight = 130;
+  const OfflineMapView({super.key, required this.settings});
+
+  /// 測試用：取代原生地圖與定位
+  @visibleForTesting
+  static Widget Function(String style, MapCamera camera)? debugMapBuilder;
+  @visibleForTesting
+  static Stream<Position>? debugPositions;
+  @visibleForTesting
+  static bool? debugNight;
+
+  @override
+  State<OfflineMapView> createState() => _OfflineMapViewState();
+}
+
+enum _Gps { waiting, ok, weak, denied, deniedForever, off }
+
+class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObserver {
+  static const _viewType = 'org.dragonpilot.opview/map';
+
+  final _follow = MapFollow();
+  final _data = OfflineMap.instance;
+  MethodChannel? _channel;
+  StreamSubscription<Position>? _sub;
+  Timer? _tick;
+  _Gps _gps = _Gps.waiting;
+  DateTime? _lastFix;
+  bool _night = false;
+  double _zoomOffset = 0;
+  bool _starting = false;
+  String? _styleDay, _styleNight;
+  String? _mapError;
+  bool? _sentNight, _sentEn;
+
+  bool get _headingUp => widget.settings.mapHeadingUp;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _night = _nightNow();
+    unawaited(_init());
+    _tick = Timer.periodic(const Duration(seconds: 5), (_) => _everyFewSeconds());
+  }
+
+  Future<void> _init() async {
+    await _data.load();
+    try {
+      final d = await rootBundle.loadString('assets/map/style_day.json');
+      final n = await rootBundle.loadString('assets/map/style_night.json');
+      if (!mounted) return;
+      setState(() { _styleDay = d; _styleNight = n; });
+    } catch (e) {
+      debugPrint('[opview] 地圖樣式讀取失敗：$e');
+    }
+    if (mounted && _data.state.value.ready) await _startGps();
+    _data.state.addListener(_onData);
+  }
+
+  void _onData() {
+    // 剛下載完：開始定位
+    if (mounted && _data.state.value.ready && _sub == null) unawaited(_startGps());
+  }
+
+  bool _nightNow() => OfflineMapView.debugNight ?? isNight(DateTime.now(), _follow.lat ?? 23.7, _follow.lon ?? 121);
+
+  Future<void> _startGps({bool ask = true}) async {
+    if (_sub != null || _starting) return;
+    final test = OfflineMapView.debugPositions;
+    if (test != null) { _sub = test.listen(_onPosition); return; }
+    _starting = true;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return _setGps(_Gps.off);
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied && ask) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.deniedForever) return _setGps(_Gps.deniedForever);
+      if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return _setGps(_Gps.denied);
+      if (!mounted) return;
+      _setGps(_Gps.waiting);
+      // 先用上次的位置把地圖移過去，不用等 GPS
+      final last = await Geolocator.getLastKnownPosition();
+      if (!mounted) return;
+      if (last != null && !_follow.hasFix) {
+        _follow.update(lat: last.latitude, lon: last.longitude, speed: 0, heading: -1);
+        setState(() => _night = _nightNow());
+        _push(0);
+      }
+      _sub = Geolocator.getPositionStream(locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 1),
+      )).listen(_onPosition, onError: (Object e) {
+        debugPrint('[opview] 地圖定位中斷：$e');
+        _stopGps();
+        _setGps(_Gps.off);
+      });
+    } catch (e) {
+      debugPrint('[opview] 地圖定位失敗：$e');
+      _setGps(_Gps.off);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  void _stopGps() { _sub?.cancel(); _sub = null; }
+
+  void _setGps(_Gps g) { if (mounted && g != _gps) setState(() => _gps = g); }
+
+  void _onPosition(Position p) {
+    if (!mounted || p.accuracy > 100) return; // 誤差太大：位置會亂跳，不採用
+    final first = _lastFix == null;
+    _lastFix = DateTime.now();
+    _follow.update(lat: p.latitude, lon: p.longitude, speed: p.speed, heading: p.heading);
+    if (_gps != _Gps.ok || !_headingUp || first) setState(() => _gps = _Gps.ok);
+    _push(first ? 0 : 1000);
+  }
+
+  void _everyFewSeconds() {
+    if (!mounted) return;
+    final n = _nightNow();
+    if (n != _night) { setState(() => _night = n); _sendStyle(); }
+    final last = _lastFix;
+    if (_gps == _Gps.ok && last != null && DateTime.now().difference(last) > const Duration(seconds: 8)) _setGps(_Gps.weak);
+    // 使用者從系統設定打開定位後回來：自動恢復
+    if (_sub == null && _data.state.value.ready && _gps == _Gps.off) unawaited(_startGps(ask: false));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) {
+      _stopGps(); // 離開 App：不看地圖就不用 GPS
+    } else if (s == AppLifecycleState.resumed && _data.state.value.ready) {
+      unawaited(_startGps(ask: false));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _data.state.removeListener(_onData);
+    _tick?.cancel();
+    _stopGps();
+    super.dispose();
+  }
+
+  // ───── 原生地圖 ─────
+
+  String? _style() {
+    final s = _night ? _styleNight : _styleDay;
+    final path = _data.state.value.path;
+    if (s == null || path == null) return null;
+    return s.replaceAll('"__NAME__"', AppLang.isEn ? '["coalesce",["get","name_en"],["get","name"]]' : '["get","name"]')
+        .replaceAll('__PMTILES__', 'file://$path');
+  }
+
+  void _sendStyle() {
+    final s = _style();
+    if (s == null || _channel == null || (_sentNight == _night && _sentEn == AppLang.isEn)) return;
+    _sentNight = _night; _sentEn = AppLang.isEn;
+    unawaited(_channel!.invokeMethod<void>('style', s).catchError((Object _) {}));
+  }
+
+  Map<String, Object> _args(MapCamera c, [int ms = 0]) =>
+      {'lat': c.lat, 'lon': c.lon, 'zoom': c.zoom, 'bearing': c.bearing, 'ms': ms};
+
+  MapCamera get _camera => _follow.camera(headingUp: _headingUp, zoomOffset: _zoomOffset);
+
+  void _push(int ms) {
+    if (!_follow.hasFix) return;
+    if (OfflineMapView.debugMapBuilder != null) setState(() {});
+    unawaited(_channel?.invokeMethod<void>('camera', _args(_camera, ms)).catchError((Object _) {}));
+  }
+
+  void _created(int id) {
+    final ch = _channel = MethodChannel('$_viewType/$id');
+    ch.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'error') {
+        debugPrint('[opview] 地圖載入失敗：${call.arguments}');
+        setState(() => _mapError = '${call.arguments}');
+      } else if (call.method == 'ready' && _mapError != null) {
+        setState(() => _mapError = null);
+      }
+    });
+    _push(0);
+  }
+
+  Widget _map() {
+    final style = _style();
+    if (style == null) return const SizedBox.expand();
+    final test = OfflineMapView.debugMapBuilder;
+    if (test != null) return test(style, _camera);
+    if (_channel == null) { _sentNight = _night; _sentEn = AppLang.isEn; }
+    return IgnorePointer(child: AndroidView(
+      key: ValueKey(_data.state.value.path),
+      viewType: _viewType,
+      creationParams: {..._args(_camera), 'style': style},
+      creationParamsCodec: const StandardMessageCodec(),
+      onPlatformViewCreated: _created,
+    ));
+  }
+
+  // ───── 畫面 ─────
+
+  void _zoom(double d) {
+    setState(() => _zoomOffset = (_zoomOffset + d).clamp(-3.0, 2.0).toDouble());
+    _push(250);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_data.state, widget.settings, AppLang.instance]),
+    builder: (context, _) {
+      final st = _data.state.value;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: ColoredBox(
+          color: _night ? const Color(0xFF10161D) : const Color(0xFFF3F1EC),
+          child: st.ready ? _ready() : _needDownload(st),
+        ),
+      );
+    },
+  );
+
+  Widget _ready() {
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _sendStyle(); }); // 語言切換
+    final fg = _night ? Colors.white : const Color(0xFF2B2F36);
+    final msg = _message();
+    return LayoutBuilder(builder: (context, box) {
+      const car = 46.0;
+      return Stack(fit: StackFit.expand, children: [
+        _map(),
+        if (_follow.hasFix)
+          Positioned(
+            left: box.maxWidth / 2 - car / 2, top: box.maxHeight * mapCarY - car / 2,
+            child: IgnorePointer(child: Transform.rotate(
+              angle: _headingUp ? 0 : _follow.heading * math.pi / 180,
+              child: CustomPaint(size: const Size(car, car), painter: _CarPainter(active: _gps == _Gps.ok)),
+            )),
+          ),
+        // OpenStreetMap 授權要求標示來源
+        Positioned(left: 8, bottom: 5, child: IgnorePointer(child: Text('© OpenStreetMap',
+            style: TextStyle(fontSize: 9.5, color: fg.withValues(alpha: .7))))),
+        Positioned(right: 8, top: 8, child: Column(children: [
+          _button(_headingUp ? Icons.navigation : Icons.explore_outlined,
+              _headingUp ? tr('車頭朝上', 'Heading up') : tr('北方朝上', 'North up'), () {
+            widget.settings.setMapHeadingUp(!_headingUp);
+            _push(400);
+          }),
+          const SizedBox(height: 6),
+          _button(Icons.add, tr('放大', 'Zoom in'), () => _zoom(.6)),
+          const SizedBox(height: 6),
+          _button(Icons.remove, tr('縮小', 'Zoom out'), () => _zoom(-.6)),
+        ])),
+        if (msg != null)
+          Positioned(left: 8, top: 8, right: 60, child: Align(alignment: Alignment.topLeft, child: _chip(msg))),
+      ]);
+    });
+  }
+
+  (String, VoidCallback?)? _message() {
+    if (_mapError != null) return (tr('地圖載入失敗，請到顯示設定刪除後重新下載', 'Map failed to load. Delete and download it again in settings'), null);
+    return switch (_gps) {
+      _Gps.ok => null,
+      _Gps.waiting => (tr('GPS 定位中…', 'Waiting for GPS…'), null),
+      _Gps.weak => (tr('GPS 訊號弱', 'Weak GPS signal'), null),
+      _Gps.off => (tr('請開啟手機定位', 'Turn on location'), () => unawaited(Geolocator.openLocationSettings())),
+      _Gps.denied => (tr('需要定位權限，點這裡允許', 'Location permission needed, tap to allow'), () => unawaited(_startGps())),
+      _Gps.deniedForever => (tr('需要定位權限，點這裡開啟設定', 'Location permission needed, tap to open settings'),
+          () => unawaited(Geolocator.openAppSettings())),
+    };
+  }
+
+  Widget _chip((String, VoidCallback?) m) => Material(
+    color: const Color(0xCC1B222B), borderRadius: BorderRadius.circular(9),
+    child: InkWell(onTap: m.$2, borderRadius: BorderRadius.circular(9),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text(m.$1, style: const TextStyle(fontSize: 13, color: Colors.white)))),
+  );
+
+  Widget _button(IconData icon, String label, VoidCallback onTap) => Semantics(
+    button: true, label: label,
+    child: Material(
+      color: _night ? const Color(0xCC26313B) : const Color(0xE6FFFFFF),
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(11),
+        child: SizedBox(width: 40, height: 34, child: Icon(icon, size: 21, color: _night ? Colors.white : const Color(0xFF2B2F36)))),
+    ),
+  );
+
+  Widget _needDownload(MapState st) {
+    final fg = _night ? Colors.white : const Color(0xFF2B2F36);
+    return Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: FittedBox(fit: BoxFit.scaleDown,
+      child: SizedBox(width: 280, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(st.phase == MapPhase.downloading ? tr('下載地圖中 ${((st.progress ?? 0) * 100).round()}%', 'Downloading map ${((st.progress ?? 0) * 100).round()}%')
+            : tr('還沒有離線地圖', 'No offline map yet'), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: fg)),
+        const SizedBox(height: 8),
+        if (st.phase == MapPhase.downloading)
+          LinearProgressIndicator(value: st.progress)
+        else ...[
+          Text(st.message ?? tr('台灣全區約 55 MB，下載一次，之後不需要網路', 'All of Taiwan, about 55 MB. Download once, no internet needed after that'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: st.error ? const Color(0xFFE5484D) : fg.withValues(alpha: .75))),
+          const SizedBox(height: 10),
+          FilledButton.icon(onPressed: st.busy ? null : () => unawaited(_data.download()),
+            icon: const Icon(Icons.download, size: 18),
+            label: Text(st.phase == MapPhase.checking ? tr('連線中…', 'Connecting…') : tr('下載地圖', 'Download map'))),
+        ],
+      ])))));
+  }
+}
+
+/// 自己的車：導航箭頭（白邊藍底）；沒有即時定位時變灰
+class _CarPainter extends CustomPainter {
+  final bool active;
+  const _CarPainter({required this.active});
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    final p = Path()
+      ..moveTo(w * .5, h * .1)..lineTo(w * .82, h * .84)
+      ..quadraticBezierTo(w * .5, h * .62, w * .18, h * .84)..close();
+    canvas.drawShadow(p, Colors.black, 3, true);
+    canvas.drawPath(p, Paint()..color = Colors.white..style = PaintingStyle.stroke
+      ..strokeWidth = w * .13..strokeJoin = StrokeJoin.round);
+    canvas.drawPath(p, Paint()..color = active ? const Color(0xFF1A73E8) : const Color(0xFF8A939C));
+  }
+  @override
+  bool shouldRepaint(_CarPainter o) => o.active != active;
+}

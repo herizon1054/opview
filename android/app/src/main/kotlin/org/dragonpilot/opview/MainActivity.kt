@@ -935,6 +935,7 @@ class MainActivity: FlutterActivity() {
         L.load(applicationContext)
         ObjectDetector.register(flutterEngine, this) // 吉米 HUD 車種辨識（EfficientDet-Lite0）
         VoiceAssistant.register(flutterEngine, this) // Gemini 語音助理：語音辨識、道路截圖 / 錄影存相簿
+        OpviewMap.register(flutterEngine, this) // 直向下方的離線地圖（MapLibre）
         alertSpeechRate = nativePrefs.getFloat(SPEECH_RATE_KEY, SPEECH_RATE_DEFAULT) // 語速（顯示設定「說話速度」）
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "setKeepScreenOn") {

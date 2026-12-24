@@ -4,6 +4,7 @@
 //   │ AI 語音助理按鈕（2026-11-24）                     │  ← 儀表卡片正下方；
 //   │                                                  │     顯示設定開啟 Gemini 語音助理時才出現，按鈕本身顯示處理狀態
 //   │   （v21 移除上方徽章列：ENGAGED / 資料中斷 / EXPERIMENTAL / opview）│
+//   │ 離線地圖（2026-12-24，顯示設定開啟時）：下方剩餘空間  │
 //   └ （comma 事件 / alert 改顯示在道路畫面底部，見 AugmentedRoadView）┘
 //
 
@@ -15,7 +16,9 @@ import '../ui_state.dart';
 import 'dashboard_hud.dart';
 import 'debug_overlay.dart' show DebugPanel, DeviceStatusBars;
 import 'package:opview/services/debug_link.dart';
+import 'package:opview/services/viewer_settings.dart';
 import 'assistant_overlay.dart' show VoiceAssistantButton;
+import 'offline_map_view.dart';
 
 class PortraitPanel extends StatelessWidget {
   final UIState state;
@@ -27,6 +30,8 @@ class PortraitPanel extends StatelessWidget {
   final bool debugMode;
   /// 專業模式：裝置狀態、除錯區塊各自開關（顯示設定「專業模式」）
   final bool showDevice, showDebugBlock;
+  /// 不是 null = 下方剩餘空間顯示離線地圖（專業除錯模式時不顯示）
+  final ViewerSettings? mapSettings;
   const PortraitPanel({
     super.key,
     required this.state,
@@ -35,6 +40,7 @@ class PortraitPanel extends StatelessWidget {
     this.debugMode = false,
     this.showDevice = true,
     this.showDebugBlock = true,
+    this.mapSettings,
   });
 
   /// 除錯區塊最小高度（不到就不顯示）
@@ -92,6 +98,7 @@ class PortraitPanel extends StatelessWidget {
           ? DeviceStatusBars.height : 0.0;
       final debugRest = rest - (devH > 0 ? devH + 8 : 0.0);
       final debugH = debugMode && showDebugBlock && debugRest >= debugMinH ? debugRest : 0.0;
+      final mapH = !debugMode && mapSettings != null && rest >= OfflineMapView.minHeight ? rest : 0.0;
       final column = Padding(
         padding: const EdgeInsets.fromLTRB(pad, topPad, pad, 0),
         child: Column(
@@ -110,6 +117,10 @@ class PortraitPanel extends StatelessWidget {
             if (voiceH > 0) ...[
               if (showCard) const SizedBox(height: gap),
               SizedBox(key: const ValueKey('voice'), height: voiceH, child: const VoiceAssistantButton()),
+            ],
+            if (mapH > 0) ...[
+              const SizedBox(height: 8),
+              SizedBox(key: const ValueKey('map'), height: mapH, child: OfflineMapView(settings: mapSettings!)),
             ],
             // 專業除錯模式：裝置狀態（CPU 溫度 / RAM / 風扇 / 磁碟剩餘）
             if (devH > 0) ...[

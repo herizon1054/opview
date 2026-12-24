@@ -22,6 +22,11 @@ void _registerLicenses() {
     yield LicenseEntryWithLineBreaks([tr('sunnypilot-carrot-cockpit-tw（追蹤器參考）', 'sunnypilot-carrot-cockpit-tw (tracker reference)')], mit);
     // 2026-12-13：介面字型 Outfit（opview 標誌、英文、數字）
     yield LicenseEntryWithLineBreaks([tr('Outfit（介面字型）', 'Outfit (UI font)')], await rootBundle.loadString('assets/licenses/Outfit_OFL.txt'));
+    // 離線地圖（2026-12-24）
+    yield LicenseEntryWithLineBreaks([tr('OpenStreetMap（離線地圖資料）', 'OpenStreetMap (offline map data)')],
+        'Map data © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.\n\nhttps://www.openstreetmap.org/copyright\nhttps://opendatacommons.org/licenses/odbl/1-0/');
+    yield LicenseEntryWithLineBreaks(['MapLibre Native'], await rootBundle.loadString('assets/licenses/maplibre_BSD.txt'));
+    yield LicenseEntryWithLineBreaks([tr('Noto Sans（地圖英數字型）', 'Noto Sans (map labels)')], await rootBundle.loadString('assets/licenses/NotoSans_OFL.txt'));
     final apache = await rootBundle.loadString('assets/licenses/apache-2.0.txt');
     yield LicenseEntryWithLineBreaks([tr('EfficientDet-Lite0（Google MediaPipe）', 'EfficientDet-Lite0 (Google MediaPipe)'), tr('LiteRT（Google）', 'LiteRT (Google)')], apache);
   });

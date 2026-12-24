@@ -23,6 +23,7 @@ import 'cluster_hud.dart';
 import 'assistant_overlay.dart';
 import 'package:opview/services/assistant/gemini_config.dart';
 import '../settings/viewer_settings_dialog.dart';
+import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:opview/services/float_window.dart';
 import 'package:opview/services/object_detection.dart';
@@ -861,7 +862,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                 widget.uiState.leftBlinker, widget.uiState.rightBlinker,
                 debugMode,
                 widget.settings?.proDevice, widget.settings?.proDebugBlock,
-                widget.uiState.hideHudCard,
+                widget.uiState.hideHudCard, widget.settings?.mapEnabled,
                 // 語音助理按鈕出現 / 消失（按鈕內的狀態動畫自己更新）
                 GeminiConfig.instance.enabled),
               builder: () => PortraitPanel(state: widget.uiState, stale: _stale,
@@ -869,6 +870,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   debugMode: debugMode,
                   showDevice: widget.settings?.proDevice ?? true,
                   showDebugBlock: widget.settings?.proDebugBlock ?? true,
+                  mapSettings: !widget.pip && OfflineMap.supported && (widget.settings?.mapEnabled ?? false)
+                      ? widget.settings : null,
                   voiceEnabled: GeminiConfig.instance.enabled),
             ),
           ),

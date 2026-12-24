@@ -1,0 +1,52 @@
+# 離線地圖：在 Android 模擬器實際下載、顯示、開飛航模式再開一次，截圖（縮小後的 JPEG，base64）印在 log
+name: Map emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [map-test]
+    paths:
+      - .github/workflows/map-emulator.yml
+      - tool/map/map_demo.dart
+      - assets/map/**
+      - lib/selfdrive/ui/onroad/offline_map_view.dart
+      - lib/services/offline_map.dart
+      - android/app/src/main/kotlin/org/dragonpilot/opview/OpviewMap.kt
+
+concurrency:
+  group: map-emulator
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ORG_GRADLE_PROJECT_opviewEmulator: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17, cache: gradle}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, flutter-version: 3.38.x, cache: true}
+      - run: flutter pub get
+      - name: 建置測試 APK
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --profile -t tool/map/map_demo.dart --target-platform android-x64 && exit 0
+            sleep $((i * 40))
+          done
+          exit 1
+      - name: 開啟 KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tool/map/emulator_test.sh

@@ -45,6 +45,9 @@ flutter:
     # 效能測試的離線測試（v2.0.11）：rlog 抽出的 30 秒畫面資料（不含 GPS）＋ 12 張合成的 1280×720 道路畫面
     - assets/perf_test/
     - assets/perf_test/frames/
+    # 離線地圖：日 / 夜樣式（tool/map/gen_style.py 產生）、英數字型（Noto Sans，SIL OFL 1.1；中文用手機字型）
+    - assets/map/
+    - assets/map/fonts/opview/
     # 主畫面夜間道路主視覺（2026-12-13，home_hero_image.dart）
     - assets/home/
   # 2026-12-13 主畫面 / 顯示設定 / 行車畫面共用字型：opview 標誌、英文、數字用 Outfit（SIL OFL 1.1，assets/licenses/Outfit_OFL.txt）

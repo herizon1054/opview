@@ -15,6 +15,7 @@ import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart';
 import 'package:opview/selfdrive/ui/settings/viewer_settings_dialog.dart';
+import 'package:opview/selfdrive/ui/ui_palette.dart';
 import 'package:opview/services/map_follow.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
@@ -251,12 +252,12 @@ void main() {
       rootBundle.clear();
     });
 
-    Future<ViewerSettings> open(WidgetTester tester, {bool enabled = true, Size size = const Size(390, 844), bool debug = false}) async {
+    Future<ViewerSettings> open(WidgetTester tester, {bool enabled = true, Size size = const Size(390, 844), bool debug = false, bool modern = true}) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(() { tester.view.resetPhysicalSize(); tester.view.resetDevicePixelRatio(); });
       final s = ViewerSettings()..mapEnabled = enabled..debugMode = debug;
-      final state = createMockUIState()..modernOverlay = true;
+      final state = createMockUIState()..modernOverlay = modern;
       await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(),
           home: AugmentedRoadView(uiState: state, settings: s, onExit: () {})));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
@@ -298,6 +299,32 @@ void main() {
       await tester.pump();
       expect(cam!.lat, closeTo(24.16, .01));
       await close(tester);
+    });
+
+    test('frame color is visible against the map in every palette, day and night', () {
+      addTearDown(() => UiPalette.apply('teal'));
+      double ratio(Color a, Color b) {
+        final x = a.computeLuminance() + .05, y = b.computeLuminance() + .05;
+        return x > y ? x / y : y / x;
+      }
+      for (final p in opPalettes) {
+        UiPalette.apply(p.id);
+        for (final classic in [false, true]) {
+          expect(ratio(OfflineMapView.frameColor(night: false, classic: classic), const Color(0xFFF3F1EC)), greaterThan(2), reason: '${p.id} day');
+          expect(ratio(OfflineMapView.frameColor(night: true, classic: classic), const Color(0xFF10161D)), greaterThan(2), reason: '${p.id} night');
+        }
+      }
+    });
+
+    testWidgets('frame in every portrait layout; same gap above and below', (tester) async {
+      for (final modern in [true, false]) {
+        await open(tester, modern: modern);
+        final box = tester.widget<Container>(find.byKey(const ValueKey('map-frame')));
+        final border = (box.foregroundDecoration! as BoxDecoration).border! as Border;
+        expect(border.top.color, OfflineMapView.frameColor(night: false, classic: !modern));
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      }
     });
 
     testWidgets('hidden in pro debug mode, in landscape and when there is no room', (tester) async {

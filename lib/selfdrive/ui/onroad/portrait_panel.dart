@@ -45,6 +45,8 @@ class PortraitPanel extends StatelessWidget {
 
   /// 除錯區塊最小高度（不到就不顯示）
   static const double debugMinH = 60;
+  /// 地圖外框與操作列之間多留的間距（加上原本的 2 = 8，和上方間距一致）
+  static const double mapBottom = 6;
 
   static const double pad = 16, gap = 12;
   static const double badgeH = 26;
@@ -98,7 +100,8 @@ class PortraitPanel extends StatelessWidget {
           ? DeviceStatusBars.height : 0.0;
       final debugRest = rest - (devH > 0 ? devH + 8 : 0.0);
       final debugH = debugMode && showDebugBlock && debugRest >= debugMinH ? debugRest : 0.0;
-      final mapH = !debugMode && mapSettings != null && rest >= OfflineMapView.minHeight ? rest : 0.0;
+      final mapH = !debugMode && mapSettings != null && rest - mapBottom >= OfflineMapView.minHeight
+          ? rest - mapBottom : 0.0;
       final column = Padding(
         padding: const EdgeInsets.fromLTRB(pad, topPad, pad, 0),
         child: Column(
@@ -120,7 +123,7 @@ class PortraitPanel extends StatelessWidget {
             ],
             if (mapH > 0) ...[
               const SizedBox(height: 8),
-              SizedBox(key: const ValueKey('map'), height: mapH, child: OfflineMapView(settings: mapSettings!)),
+              SizedBox(key: const ValueKey('map'), height: mapH, child: OfflineMapView(settings: mapSettings!, classic: !modern)),
             ],
             // 專業除錯模式：裝置狀態（CPU 溫度 / RAM / 風扇 / 磁碟剩餘）
             if (devH > 0) ...[

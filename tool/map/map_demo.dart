@@ -43,13 +43,18 @@ Future<void> main() async {
     // 第一次開：1 台中白天（建議下載）、2 香港夜晚、5 東京（沒下載 → 提示）
     // 第二次開（飛航模式）：0 台中夜晚、4 英文、3 真的 GPS
     AppLang.instance.debugSet(p == 4 ? LangMode.en : LangMode.zh);
-    OfflineMapView.debugNight = p == 0 || p == 2;
+    OfflineMapView.debugNight = p == 0 || p == 2 || p == 4;
     OfflineMapView.debugPositions = switch (p) {
       0 || 1 || 4 => _drive(24.1640, 120.6415, 122, 13),
       2 => _drive(22.3010, 114.1720, 5, 12),
       5 => _drive(35.6812, 139.7671, 0, 12),
       _ => null,
     };
+    // 各版面、配色的外框：1 青綠儀表、2 糖果色、5 原版白天、0 香檳金詳細、4 原版夜間、3 簡約黑
+    final classic = p == 5 || p == 4;
+    settings.setLayout(classic ? ViewerLayout.classic : p == 0 ? ViewerLayout.detailed : ViewerLayout.dashboard);
+    settings.setPalette(switch (p) { 2 => 'candy', 0 => 'gold', 3 => 'black', _ => 'teal' });
+    state.modernOverlay = !classic;
     phase.value = p;
     debugPrint('MAPDEMO phase $p');
   }

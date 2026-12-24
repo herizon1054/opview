@@ -15,6 +15,7 @@ import 'package:opview/common/i18n.dart';
 import 'package:opview/services/map_follow.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
+import 'package:opview/selfdrive/ui/ui_palette.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart' show showMapRegions;
 
 /// 車子在地圖上的高度比例（和 OpviewMap.kt 的 CAR_Y 相同）
@@ -24,7 +25,18 @@ class OfflineMapView extends StatefulWidget {
   final ViewerSettings settings;
   /// 地圖最小高度：不到就不顯示
   static const double minHeight = 130;
-  const OfflineMapView({super.key, required this.settings});
+  /// 原版版面（沒有儀表卡片）：外框用中性灰，不跟介面配色
+  final bool classic;
+  const OfflineMapView({super.key, required this.settings, this.classic = false});
+
+  static const double frameWidth = 2, radius = 14; // 圓角同儀表卡片、語音按鈕
+
+  /// 外框顏色：跟介面配色；白天地圖底色淺 → 加深，夜間 → 降亮度避免刺眼。
+  /// 不用啟用狀態的綠 / 藍 / 灰，避免和道路畫面的啟用外框混淆。
+  static Color frameColor({required bool night, required bool classic}) {
+    if (classic) return night ? const Color(0xFF66707A) : const Color(0xFF7D858C);
+    return Color.lerp(UiPalette.current.accent, Colors.black, night ? .4 : .35)!;
+  }
 
   /// 測試用：取代原生地圖與定位
   @visibleForTesting
@@ -274,9 +286,16 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     builder: (context, _) {
       final st = _data.state.value;
       return ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: ColoredBox(
+        borderRadius: BorderRadius.circular(OfflineMapView.radius),
+        child: Container(
+          key: const ValueKey('map-frame'),
           color: _night ? const Color(0xFF10161D) : const Color(0xFFF3F1EC),
+          // 外框畫在地圖上面（原生地圖會蓋住下層）
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(OfflineMapView.radius),
+            border: Border.all(width: OfflineMapView.frameWidth,
+                color: OfflineMapView.frameColor(night: _night, classic: widget.classic)),
+          ),
           child: _shown != null ? _ready(st) : _needDownload(st),
         ),
       );

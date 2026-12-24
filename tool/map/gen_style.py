@@ -15,7 +15,7 @@ DAY = dict(
     trunk="#FFBF5E", motorway="#F59A4A", tunnel="#E9E5DD",
     text="#2B2F36", halo="#FFFFFF", place="#3A4150", water_text="#3B7199", poi="#5C6370", arrow="#8A857C",
     fuel="#C2410C", market="#15803D", conv="#7C3AED", charge="#0E7490", hospital="#DC2626", police="#1E3A8A", parking="#0369A1", public="#9D174D", station="#2563EB",
-    trail="#A9AFB6", ref_m="#0F7A43", ref_t="#1D4ED8", ref_text="#FFFFFF",
+    trail="#B8BEC5", ref_m="#0F7A43", ref_t="#1D4ED8", ref_text="#FFFFFF",
 )
 NIGHT = dict(
     land="#10161D", green="#15261E", water="#0E2A3F", building="#1A222B", rail="#47515C",

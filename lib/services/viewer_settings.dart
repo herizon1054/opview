@@ -74,6 +74,7 @@ class ViewerSettings extends ChangeNotifier {
   bool rainbowPath = false; // 彩虹模式：儀表介面的行駛路徑改為流動彩虹色
   bool hideHudCard = false; // 儀表介面不顯示儀表卡片
   bool mapEnabled = false; // 直向：下方空白處顯示離線地圖（2026-12-24，offline_map_view.dart）
+  bool splitSwapped = false; // 橫向混合：true = 左地圖、右行車畫面
   bool mapHeadingUp = true; // 離線地圖：車頭朝上（false = 北方朝上）
   bool disengageAlert = false; // 巡航解除提示（預設關閉，2026-11-14）：行駛中 openpilot 從啟用變成未啟用 → 滴滴兩聲 + 警示列「巡航解除」2 秒
   String palette = 'teal'; // 介面配色（lib/selfdrive/ui/ui_palette.dart 的 id；預設青綠 = 改版前配色）
@@ -133,6 +134,7 @@ class ViewerSettings extends ChangeNotifier {
     hideHudCard = prefs.getBool('viewer_hide_hud_card') ?? false;
     mapEnabled = prefs.getBool('viewer_map') ?? false;
     mapHeadingUp = prefs.getBool('viewer_map_heading_up') ?? true;
+    splitSwapped = prefs.getBool('viewer_split_swapped') ?? false;
     proximityAlert = prefs.getBool('viewer_proximity_alert') ?? false;
     testMode = prefs.getBool('viewer_test_mode') ?? false;
     debugMode = prefs.getBool('viewer_debug_mode') ?? false;
@@ -194,6 +196,9 @@ class ViewerSettings extends ChangeNotifier {
   }
   void setMapEnabled(bool value) {
     mapEnabled = value; _prefs?.setBool('viewer_map', value); notifyListeners();
+  }
+  void setSplitSwapped(bool value) {
+    splitSwapped = value; _prefs?.setBool('viewer_split_swapped', value); notifyListeners();
   }
   void setMapHeadingUp(bool value) {
     mapHeadingUp = value; _prefs?.setBool('viewer_map_heading_up', value); notifyListeners();

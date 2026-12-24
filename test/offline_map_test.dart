@@ -384,6 +384,14 @@ void main() {
       final state = createMockUIState();
       s.mapEnabled = true;
       await pumpAt(const Size(844, 390), s, state);
+      final mapState = tester.state(find.byType(OfflineMapView));
+      await tester.tap(find.byIcon(Icons.swap_horiz)); await tester.pump();
+      expect(s.splitSwapped, isTrue);
+      expect(tester.state(find.byType(OfflineMapView)), same(mapState)); // 地圖沒有重新建立
+      expect(tester.getRect(find.byType(OfflineMapView)).right, lessThan(tester.getRect(find.byType(DashboardCard)).left));
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byIcon(Icons.swap_horiz)); await tester.pump();
+      expect(s.splitSwapped, isFalse);
       gps.add(_pos(24.16, 120.65, speed: 12, heading: 45));
       await tester.pump();
       gps.add(_pos(24.161, 120.65, speed: 12, heading: 0));
@@ -391,6 +399,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.add)); await tester.pump();
       final z = cam!.zoom;
       await pumpAt(const Size(390, 844), s, state);
+      expect(find.byIcon(Icons.swap_horiz), findsNothing); // 直向沒有交換按鈕
       expect(cam!.zoom, closeTo(z, .01));
       expect(OfflineMapView.trail.points, 2);
       await close(tester);

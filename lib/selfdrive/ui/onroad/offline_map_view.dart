@@ -27,7 +27,9 @@ class OfflineMapView extends StatefulWidget {
   static const double minHeight = 130;
   /// 原版版面（沒有儀表卡片）：外框用中性灰，不跟介面配色
   final bool classic;
-  const OfflineMapView({super.key, required this.settings, this.classic = false});
+  /// 橫向混合樣式：左右交換按鈕；null = 不顯示
+  final VoidCallback? onSwap;
+  const OfflineMapView({super.key, required this.settings, this.classic = false, this.onSwap});
 
   static const double frameWidth = 2, radius = 14; // 圓角同儀表卡片、語音按鈕
 
@@ -360,6 +362,10 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
           _button(Icons.add, tr('放大', 'Zoom in'), () => _zoom(.6)),
           const SizedBox(height: 6),
           _button(Icons.remove, tr('縮小', 'Zoom out'), () => _zoom(-.6)),
+          if (widget.onSwap case final swap?) ...[
+            const SizedBox(height: 6),
+            _button(Icons.swap_horiz, tr('左右交換', 'Swap sides'), swap),
+          ],
         ])),
         if (msg != null)
           Positioned(left: 8, top: 8, right: 60, child: Align(alignment: Alignment.topLeft, child: _chip(msg))),

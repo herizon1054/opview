@@ -63,6 +63,7 @@ Future<void> main() async {
     // 6、7：橫向混合（白天儀表、夜間原版）
     if (p >= 6) SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft]);
     settings.setLandscapeHud(p >= 6 ? LandscapeHud.split : LandscapeHud.off);
+    settings.setSplitSwapped(p == 7);
     final classic = p == 5 || p == 4 || p == 7;
     settings.setLayout(classic ? ViewerLayout.classic : p == 0 ? ViewerLayout.detailed : ViewerLayout.dashboard);
     settings.setPalette(switch (p) { 2 => 'candy', 0 => 'gold', 3 => 'black', _ => 'teal' });

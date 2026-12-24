@@ -891,6 +891,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
 
   /// 橫向「混合」（2026-12-25）：左邊行車畫面（完整相機比例）＋儀表卡片，右邊離線地圖。
   /// 左欄寬度：先留下儀表卡片（和語音按鈕）的高度，影像用剩下的高度，最寬 58%。
+  /// 地圖上的「⇄」可以左右交換（設定會記住）。
   Widget _splitView(Widget videoStack, bool showBar) => Scaffold(
     backgroundColor: OpStyle.isSimple ? (UiPalette.current.homeBg ?? Colors.black) : OpLook.of(UiPalette.current).bgTop,
     body: _pageBackground(Stack(fit: StackFit.expand, children: [
@@ -904,21 +905,27 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           final leftW = max(120.0, min(box.maxWidth * .58, (box.maxHeight - needed) * aspect));
           final videoH = min(box.maxHeight, leftW / aspect);
           final panelH = min(needed, box.maxHeight - videoH);
-          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: leftW, child: Column(mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(height: videoH, child: videoStack),
-                if (panelH > 0) SizedBox(height: panelH, child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-                  child: _infoPanel(debugMode: false, map: false))),
-              ])),
-            Expanded(child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-              child: OfflineMapView(settings: widget.settings!, classic: !widget.uiState.modernOverlay)))),
-          ]);
+          final swapped = widget.settings!.splitSwapped;
+          // key：左右交換時保留影像與地圖，不重新建立
+          final video = SizedBox(key: const ValueKey('split-video'), width: leftW, child: Column(
+            mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(height: videoH, child: videoStack),
+              if (panelH > 0) SizedBox(height: panelH, child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+                child: _infoPanel(debugMode: false, map: false))),
+            ]));
+          final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            child: Stack(fit: StackFit.expand, children: [
+              OfflineMapView(settings: widget.settings!, classic: !widget.uiState.modernOverlay,
+                onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
+              // 放地圖右下角：不會蓋到行車畫面和方向燈
+              if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
+            ]))));
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: swapped ? [map, video] : [video, map]);
         }))),
       ]),
-      if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
     ])),
   );
 

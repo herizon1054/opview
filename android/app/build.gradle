@@ -96,5 +96,5 @@ dependencies {
     implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
     implementation "com.google.ai.edge.litert:litert-gpu-api:1.4.0"
     // 離線地圖（OpviewMap.kt）：MapLibre Native，BSD-2。11.x 最低 Android 5.0（minSdk 21）
-    implementation "org.maplibre.gl:android-sdk:11.13.5"
+    implementation "org.maplibre.gl:android-sdk:${project.findProperty("maplibreVersion") ?: "11.13.5"}"
 }

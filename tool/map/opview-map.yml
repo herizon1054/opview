@@ -5,16 +5,19 @@ schema_name: opview
 schema_description: opview offline driving map
 attribution: '&copy; OpenStreetMap contributors'
 args:
-  area:
-    description: Geofabrik area
-    default: taiwan
+  osm_local:
+    description: OSM extract (.osm.pbf)
+    default: data/region.osm.pbf
+  water_local:
+    description: osmdata.openstreetmap.de water-polygons-split-3857.zip
+    default: data/water.zip
 sources:
   ocean:
     type: shapefile
-    url: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+    local_path: '${ args.water_local }'
   osm:
     type: osm
-    url: '${ "geofabrik:" + args.area }'
+    local_path: '${ args.osm_local }'
 definitions:
   names:
   - &name

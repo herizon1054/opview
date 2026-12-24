@@ -1,15 +1,25 @@
-# 離線地圖檔：OpenStreetMap 台灣資料 → opview 用的向量地圖（PMTiles）→ 放到 Releases 的 map-data
-#   App（行車畫面 → 離線地圖）從 releases/download/map-data/map.json 讀版本、大小、檢查碼後下載一次，之後不需要網路
-#   更新地圖：Actions → Map data → Run workflow
+# 離線地圖檔：OpenStreetMap 各地區資料（Geofabrik）→ opview 用的向量地圖（PMTiles）→ Releases 的 map-data
+#   App 從 releases/download/map-data/maps.json 讀地區清單（名稱、範圍、大小、檢查碼），使用者選的地區下載一次
+#   新增地區：在 tool/map/regions.json 加一行（id 用 Geofabrik 的名稱），再執行這個 workflow
+#   更新地圖：每兩個月自動執行（只有 main 分支有效），或 Actions → Map data → Run workflow（可只填幾個地區）
 #   map-data 固定是 prerelease，不會變成 latest（App 自動更新讀的是 latest，不能被蓋掉）
 name: Map data
 
 on:
   workflow_dispatch:
+    inputs:
+      regions:
+        description: '地區 id，用空格分開（空白 = 全部）'
+        required: false
+        type: string
+  schedule:
+    - cron: '23 19 4 */2 *'
   push:
     branches: [map-test]
     paths:
+      - tool/map/regions.json
       - tool/map/opview-map.yml
+      - tool/map/build_region.py
       - .github/workflows/map-data.yml
 
 concurrency:
@@ -19,50 +29,95 @@ concurrency:
 env:
   PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar
   PLANETILER_SHA256: f310bd0413e2e4512b27f4046d418664e8e1d3bf31603c2a70e23de06c167e4d
+  WATER: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
 
 jobs:
-  build:
+  # 海岸線（約 900 MB）只下載一次，各地區共用
+  prepare:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      regions: ${{ steps.list.outputs.regions }}
+      month: ${{ steps.list.outputs.month }}
     steps:
       - uses: actions/checkout@v6
+      - id: list
+        env:
+          REGIONS: ${{ inputs.regions }}
+        run: |
+          echo "regions=$(python3 tool/map/build_region.py list $REGIONS)" >> "$GITHUB_OUTPUT"
+          echo "month=$(date -u +%Y%m)" >> "$GITHUB_OUTPUT"
+      - id: water
+        uses: actions/cache@v4
+        with:
+          path: data/water.zip
+          key: map-water-${{ steps.list.outputs.month }}
+      - if: steps.water.outputs.cache-hit != 'true'
+        run: mkdir -p data && curl -fsSL --retry 5 -o data/water.zip "$WATER"
 
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        region: ${{ fromJSON(needs.prepare.outputs.regions) }}
+    steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/water.zip
+          key: map-water-${{ needs.prepare.outputs.month }}
       - name: 產生地圖檔
         run: |
+          [ -f data/water.zip ] || { mkdir -p data; curl -fsSL --retry 5 -o data/water.zip "$WATER"; }
           curl -fsSL --retry 5 -o planetiler.jar "$PLANETILER"
           echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum -c
-          java -Xmx5g -jar planetiler.jar generate-custom --schema=tool/map/opview-map.yml \
-            --area=taiwan --bounds=118.0,21.7,122.3,26.5 --maxzoom=14 --download --force \
-            --output=taiwan.pmtiles 2>&1 | tail -n 80
-
-      - name: map.json
-        run: |
-          size=$(stat -c%s taiwan.pmtiles)
-          [ "$size" -gt 10000000 ] || { echo "::error::地圖檔太小（$size）"; exit 1; }
-          sha=$(sha256sum taiwan.pmtiles | cut -d' ' -f1)
-          ver=$(date -u +%Y%m%d)
-          name="taiwan-$ver-${sha::8}.pmtiles"
-          mv taiwan.pmtiles "$name"
-          printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' "$ver" "$name" "$size" "$sha" | tee map.json
-          echo "地圖檔：$name（$((size / 1048576)) MB）" >> "$GITHUB_STEP_SUMMARY"
-
-      # 先放新地圖檔、最後才換 map.json，再清掉舊檔：中途失敗時 App 讀到的仍是完整的舊版
+          python3 tool/map/build_region.py build "${{ matrix.region }}" > build.log 2>&1 || { tail -n 60 build.log; exit 1; }
+          tail -n 45 build.log
+          grep RESULT build.log >> "$GITHUB_STEP_SUMMARY"
       - name: 放到 Releases（map-data）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view map-data >/dev/null 2>&1 || gh release create map-data --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "離線地圖（台灣）" \
-            --notes "opview 離線地圖用的資料，App 會自己下載，不需要手動安裝。地圖資料 © OpenStreetMap contributors（ODbL 1.0）。"
-          new=$(ls taiwan-*.pmtiles)
-          gh release upload map-data "$new" --clobber
-          gh release upload map-data map.json --clobber
-          gh release view map-data --json assets -q '.assets[].name' | grep '^taiwan-' | grep -vx "$new" | while read -r old; do
-            gh release delete-asset map-data "$old" --yes
+            --target "$GITHUB_SHA" --title "離線地圖" \
+            --notes "opview 離線地圖用的資料，App 會自己下載，不需要手動安裝。地圖資料 © OpenStreetMap contributors（ODbL 1.0）。" || true
+          for i in 1 2 3; do gh release upload map-data out/*.pmtiles --clobber && exit 0; sleep 30; done; exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meta-${{ matrix.region }}
+          path: out/*.json
+          retention-days: 3
+
+  # 全部地區放好後才換 maps.json，再清掉沒用到的檔案；失敗的地區保留上一版
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: meta-*
+          path: meta
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d meta ] || { echo "::error::沒有任何地區成功"; exit 1; }
+          gh release download map-data -p maps.json -O old.json || true
+          python3 tool/map/build_region.py catalog old.json meta | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release upload map-data maps.json --clobber
+          gh release edit map-data --title "離線地圖" --prerelease
+          gh release view map-data --json assets -q '.assets[].name' | while read -r f; do
+            [ "$f" = maps.json ] || grep -q "\"$f\"" maps.json || gh release delete-asset map-data "$f" --yes
           done

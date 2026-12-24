@@ -1,0 +1,8 @@
+[
+  {"id": "taiwan", "zh": "台灣", "en": "Taiwan"},
+  {"id": "japan", "zh": "日本", "en": "Japan"},
+  {"id": "south-korea", "zh": "韓國", "en": "South Korea"},
+  {"id": "hong-kong", "zh": "香港", "en": "Hong Kong"},
+  {"id": "australia", "zh": "澳洲", "en": "Australia"},
+  {"id": "us-california", "geofabrik": "us/california", "zh": "美國加州", "en": "California, US"}
+]

@@ -227,12 +227,14 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
         .replaceAll('__PMTILES__', 'file://$path');
   }
 
-  /// 加油站 / 超市 / 便利商店的標籤：品牌（短）→ 店名 → 種類
+  /// 加油站、超市、便利商店、醫院、警察局、停車場的標籤：品牌（短）→ 名稱 → 種類（停車場只顯示 P）
   static String _shopLabel(bool en) => en
       ? '["coalesce",["get","brand_en"],["get","brand"],["get","name_en"],["get","name"],'
-          '["match",["get","kind"],"fuel","Gas station","supermarket","Supermarket","Convenience store"]]'
+          '["match",["get","kind"],"fuel","Gas station","supermarket","Supermarket",'
+          '"hospital","Hospital","police","Police","parking","","Convenience store"]]'
       : '["coalesce",["get","brand"],["get","name"],'
-          '["match",["get","kind"],"fuel","加油站","supermarket","超市","便利商店"]]';
+          '["match",["get","kind"],"fuel","加油站","supermarket","超市",'
+          '"hospital","醫院","police","警察局","parking","","便利商店"]]';
 
   void _sendStyle() {
     final s = _style();

@@ -14,7 +14,7 @@ DAY = dict(
     case="#C9C3B8", minor="#FFFFFF", mid="#FFFFFF", secondary="#FFE9A8", primary="#FFD777",
     trunk="#FFBF5E", motorway="#F59A4A", tunnel="#E9E5DD",
     text="#2B2F36", halo="#FFFFFF", place="#3A4150", water_text="#3B7199", poi="#5C6370", arrow="#8A857C",
-    fuel="#C2410C", market="#15803D", conv="#7C3AED", charge="#0E7490", hospital="#DC2626", station="#2563EB",
+    fuel="#C2410C", market="#15803D", conv="#7C3AED", charge="#0E7490", hospital="#DC2626", police="#1E3A8A", parking="#0369A1", public="#9D174D", station="#2563EB",
     ref_m="#0F7A43", ref_t="#1D4ED8", ref_text="#FFFFFF",
 )
 NIGHT = dict(
@@ -22,7 +22,7 @@ NIGHT = dict(
     case="#0A0F14", minor="#36434F", mid="#43525F", secondary="#52606C", primary="#6B6A57",
     trunk="#8A7448", motorway="#B07A3A", tunnel="#1E2730",
     text="#E3E8ED", halo="#0B1015", place="#F2F5F8", water_text="#6FA5C9", poi="#A5B0BB", arrow="#8E9BA7",
-    fuel="#FB923C", market="#4ADE80", conv="#C4B5FD", charge="#67E8F9", hospital="#F87171", station="#60A5FA",
+    fuel="#FB923C", market="#4ADE80", conv="#C4B5FD", charge="#67E8F9", hospital="#F87171", police="#93A8FF", parking="#38BDF8", public="#F9A8D4", station="#60A5FA",
     ref_m="#0F6B3C", ref_t="#1E40AF", ref_text="#FFFFFF",
 )
 
@@ -129,10 +129,14 @@ def style(c):
              "text-rotation-alignment": "viewport", "text-pitch-alignment": "viewport", "text-padding": 4},
             ["all", kinds(*k), ["has", "ref"]], 10)
     poi_color = ["match", ["get", "kind"], "charging_station", c["charge"],
-                 "hospital", c["hospital"], "station", c["station"], c["poi"]]
-    # 標籤位置不夠時，後面的圖層優先：一般地標 < 醫院車站等 < 地名 < 便利商店 < 超市 < 加油站
-    shops = ("fuel", "supermarket", "convenience")
-    important = kinds("charging_station", "hospital", "station", "motorway_junction", "rest_area", "services")
+                 "station", c["station"], c["poi"]]
+    # 標籤位置不夠時，後面的圖層優先：一般地標 < 車站等 < 地名 < 停車場 < 大型公共場所
+    #   < 警察局 < 醫院 < 便利商店 < 超市 < 加油站
+    public = ("townhall", "courthouse", "university", "college", "library", "theatre", "arts_centre", "exhibition_centre",
+              "conference_centre", "marketplace", "bus_station", "ferry_terminal", "museum", "theme_park", "zoo", "aquarium",
+              "mall", "department_store", "stadium", "sports_centre", "park", "aerodrome", "terminal")
+    shops = ("fuel", "supermarket", "convenience", "hospital", "police", "parking", *public)
+    important = kinds("charging_station", "station", "motorway_junction", "rest_area", "services")
     for i, flt, mz in (("poi", ["all", ["!", important], ["!", kinds(*shops)]], 16), ("poi-main", important, 14)):
         add(i, "symbol", "poi", {"text-color": poi_color, **halo},
             {"text-field": ["concat", "\u2022\n", NAME], "text-font": FONT, "text-size": 13.5, "text-max-width": 8,
@@ -145,7 +149,15 @@ def style(c):
          "text-size": ["match", ["get", "kind"], ["city", "county"], 19, 16]}, kinds("city", "county", "town"))
     # 太靠近街道層級時，縣市 / 鄉鎮名稱沒有用
     layers[-1]["maxzoom"] = 15
-    for k, col, mz, pad in (("convenience", "conv", 15.2, 14), ("supermarket", "market", 14.8, 8), ("fuel", "fuel", 14, 4)):
+    # 停車場：藍色 P，名稱小一點（很多沒有名稱，只顯示 P）
+    add("shop-parking", "symbol", "poi", {"text-color": c["parking"], **halo},
+        {"text-field": ["format", "P", {"font-scale": 1.5}, ["case", ["has", "name"], "\n", ""], {}, SHOP, {"font-scale": .9}],
+         "text-font": FONT, "text-size": 13.5, "text-max-width": 8, "text-line-height": 1.1, "text-anchor": "top",
+         "text-offset": [0, -.9], "text-padding": 16}, kinds("parking"), 15.5)
+    add("shop-public", "symbol", "poi", {"text-color": c["public"], **halo},
+        {"text-field": ["concat", "\u2022\n", NAME], "text-font": FONT, "text-size": 14.5, "text-max-width": 8,
+         "text-anchor": "top", "text-offset": [0, -.8], "text-padding": 8}, kinds(*public), 14.5)
+    for k, col, mz, pad in (("police", "police", 15, 6), ("hospital", "hospital", 14, 6), ("convenience", "conv", 15.2, 14), ("supermarket", "market", 14.8, 8), ("fuel", "fuel", 14, 4)):
         add(f"shop-{k}", "symbol", "poi", {"text-color": c[col], **halo},
             {"text-field": ["format", "\u2022", {"font-scale": 2.2}, "\n", {}, SHOP, {}], "text-font": FONT, "text-size": 14.5,
              "text-max-width": 8, "text-line-height": 1, "text-anchor": "top", "text-offset": [0, -1.2],

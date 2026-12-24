@@ -227,6 +227,50 @@ layers:
     - key: brand
     - key: brand_en
       tag_value: brand:en
+  # 醫院、警察局 / 派出所：沒有名稱也保留
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      amenity: [hospital, police]
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+  # 停車場：有名稱的，或沒名稱但收費 / 立體 / 地下的；不含私人、路邊停車格
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      __all__:
+      - amenity: parking
+      - __any__:
+        - name: __any__
+        - fee: yes
+        - parking: [multi-storey, underground]
+    exclude_when:
+      access: [private, no, residents, permit, employees]
+      parking: [street_side, lane, on_kerb, half_on_kerb]
+    attributes:
+    - key: kind
+      value: parking
+    - *name
+    - *name_en
+  # 大型公園、運動場館：依面積篩選
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      __all__:
+      - leisure: [park, sports_centre]
+      - name: __any__
+      - '${ feature.area("m2") >= 15000.0 }'
+    attributes:
+    - key: kind
+      tag_value: leisure
+    - *name
+    - *name_en
   - source: osm
     geometry: innermost_point
     min_zoom:
@@ -236,10 +280,13 @@ layers:
           railway: station
           highway: motorway_junction
     include_when:
-      amenity: [hospital, police, charging_station, university, college, school, townhall]
+      amenity: [charging_station, university, college, school, townhall, courthouse, library, theatre, arts_centre,
+        exhibition_centre, conference_centre, marketplace, bus_station, ferry_terminal]
+      leisure: stadium
+      aeroway: [aerodrome, terminal]
       railway: station
       highway: [motorway_junction, rest_area, services]
-      tourism: [attraction, museum]
+      tourism: [attraction, museum, theme_park, zoo, aquarium]
       shop: [mall, department_store]
     exclude_when:
       name: ''

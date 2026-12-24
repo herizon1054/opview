@@ -441,7 +441,7 @@ void main() {
       expect(s, isNot(contains('http')));
       // 標籤位置不夠時後面的圖層優先：加油站最優先，再來超市、便利商店
       final ids = [for (final l in (jsonDecode(s) as Map)['layers'] as List) (l as Map)['id']];
-      expect(ids.sublist(ids.length - 3), ['shop-convenience', 'shop-supermarket', 'shop-fuel']);
+      expect(ids.sublist(ids.length - 7), ['shop-parking', 'shop-public', 'shop-police', 'shop-hospital', 'shop-convenience', 'shop-supermarket', 'shop-fuel']);
     }
   });
 }

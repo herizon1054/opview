@@ -118,7 +118,9 @@ jobs:
           gh release download map-data -p maps.json -O old.json || true
           python3 tool/map/build_region.py catalog old.json meta | tee -a "$GITHUB_STEP_SUMMARY"
           gh release upload map-data maps.json --clobber
-          gh release edit map-data --title "離線地圖" --prerelease
+          # 頁面上的中英文地區清單
+          python3 tool/map/build_region.py notes maps.json > notes.md
+          gh release edit map-data --title "離線地圖 / Offline maps" --notes-file notes.md --prerelease
           gh release view map-data --json assets -q '.assets[].name' | while read -r f; do
             [ "$f" = maps.json ] || grep -q "\"$f\"" maps.json || gh release delete-asset map-data "$f" --yes
           done

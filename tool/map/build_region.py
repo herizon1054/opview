@@ -4,6 +4,7 @@
 build_region.py list [地區 id …]      → 印出 matrix JSON（不給 = 全部，missing = 還沒做過的）
 build_region.py build <地區 id>       → 下載 Geofabrik 資料、產生 out/<檔名>.pmtiles 與 out/<id>.json
 build_region.py catalog <舊 maps.json> <meta 資料夾> → 合併成 maps.json
+build_region.py notes <maps.json>       → 印出 Releases 頁面的說明（中英文地區清單）
 """
 import datetime
 import glob
@@ -125,6 +126,46 @@ def catalog(old, folder):
         print(m["id"], m["version"], f'{m["size"] / 1048576:.0f} MB', "poly", sum(len(p) // 2 for p in m["poly"]))
 
 
+def notes(path):
+    maps = json.load(open(path, encoding="utf-8"))["maps"]
+
+    def mb(n):
+        return f"{n / 1024 ** 3:.1f} GB" if n >= 1000 * 1024 ** 2 else f"{-(-n // 1024 ** 2)} MB"
+
+    def day(v):
+        return f"{v[:4]}-{v[4:6]}-{v[6:]}"
+
+    single = [m for m in maps if "group" not in m]
+    groups = {}
+    for m in maps:
+        if "group" in m:
+            groups.setdefault((m["group"]["zh"], m["group"]["en"]), []).append(m)
+
+    def section(zh):
+        k, g = ("zh", 0) if zh else ("en", 1)
+        head = "| 地區 | 大小 | 更新日期 |" if zh else "| Region | Size | Updated |"
+        rows = lambda ms: [head, "|---|---|---|", *(f"| {m[k]} | {mb(m['size'])} | {day(m['version'])} |" for m in ms), ""]
+        out = rows(single)
+        for name, ms in groups.items():
+            total = mb(sum(m["size"] for m in ms))
+            title = f"{name[g]}（{len(ms)} 個地區，共 {total}）" if zh else f"{name[g]} ({len(ms)} regions, {total} in total)"
+            out += [f"<details><summary><b>{title}</b></summary>", "", *rows(ms), "</details>", ""]
+        return out
+
+    names = lambda k, g, sep: sep.join([m[k] for m in single] + [n[g] for n in groups])
+    print("\n".join([
+        "**中文** | [English](#english)", "",
+        "## 離線地圖",
+        "opview 離線地圖用的資料。**請在 App 內下載，不需要從這裡手動下載**：顯示設定 → 行車畫面 → 地圖地區。", "",
+        f"**目前支援**：{names('zh', 0, '、')}", "", *section(True),
+        "地圖資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）", "",
+        "---", "", '<a id="english"></a>', "",
+        "## Offline maps",
+        "Map data for opview. **Download maps inside the app, not from this page**: Display settings → Driving view → Map regions.", "",
+        f"**Available now:** {names('en', 1, ', ')}", "", *section(False),
+        "Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0)"]))
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "list":
@@ -143,3 +184,5 @@ if __name__ == "__main__":
         build(args[0])
     elif cmd == "catalog":
         catalog(*args)
+    elif cmd == "notes":
+        notes(args[0])

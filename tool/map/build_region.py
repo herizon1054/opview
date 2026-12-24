@@ -21,7 +21,7 @@ MAX = 2 * 1024 ** 3 - 1  # GitHub Releases 單檔要小於 2 GiB
 
 
 def curl(url, out):
-    subprocess.run(["curl", "-fsSL", "--retry", "8", "--retry-delay", "30", "--retry-all-errors", "--connect-timeout", "30", "-o", out, url], check=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "15", "--retry-delay", "40", "--retry-all-errors", "--connect-timeout", "30", "-o", out, url], check=True)
 
 
 def simplify(pts, tol=.004):

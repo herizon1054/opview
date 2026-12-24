@@ -63,7 +63,7 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
         region: ${{ fromJSON(needs.prepare.outputs.regions) }}
     steps:

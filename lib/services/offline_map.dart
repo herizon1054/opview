@@ -23,10 +23,12 @@ const mapCatalogUrl = '$_base/maps.json';
 class MapRegion {
   final String id, zh, en, version, file, sha256;
   final int size;
+  /// 大國分區時所屬的國家（地區清單收成一組）；null = 整個國家一個檔
+  final String? groupZh, groupEn;
   /// 範圍：每圈 [經度, 緯度, 經度, 緯度, …]
   final List<List<double>> poly;
   const MapRegion({required this.id, required this.zh, required this.en, required this.version,
-      required this.file, required this.sha256, required this.size, required this.poly});
+      required this.file, required this.sha256, required this.size, required this.poly, this.groupZh, this.groupEn});
 
   /// 檔名、檢查碼格式不對就不採用
   static MapRegion? fromJson(Object? j) {
@@ -42,13 +44,20 @@ class MapRegion {
         if (r is List && r.length >= 6 && r.length.isEven && r.every((x) => x is num)) [for (final x in r) (x as num).toDouble()],
     ];
     if (rings.isEmpty) return null;
-    return MapRegion(id: id, zh: zh, en: en, version: v, file: f, sha256: s, size: n, poly: rings);
+    final g = j['group'];
+    final gz = g is Map ? g['zh'] : null, ge = g is Map ? g['en'] : null;
+    final grouped = gz is String && ge is String;
+    return MapRegion(groupZh: grouped ? gz : null, groupEn: grouped ? ge : null, id: id, zh: zh, en: en, version: v, file: f, sha256: s, size: n, poly: rings);
   }
 
   Map<String, Object> toJson() => {'id': id, 'zh': zh, 'en': en, 'version': version, 'file': file,
-      'size': size, 'sha256': sha256, 'poly': poly};
+      'size': size, 'sha256': sha256, 'poly': poly,
+      if (groupZh != null && groupEn != null) 'group': {'zh': groupZh!, 'en': groupEn!}};
 
   String get name => tr(zh, en);
+  String? get group => groupZh == null ? null : tr(groupZh!, groupEn!);
+  /// 單獨出現時用的名稱：中文帶國名（美國加州）
+  String get fullZh => '${groupZh ?? ''}$zh';
   String get url => '$_base/$file';
   /// 20261224 → 2026-12-24
   String get date => version.length == 8
@@ -100,10 +109,12 @@ class MapState {
   /// 正在下載的地區 id
   final String? downloading;
   final double progress;
+  /// 排隊等下載的地區 id
+  final List<String> queue;
   final String? message;
   final bool error;
   const MapState({this.catalog = const [], this.installed = const [], this.loadingCatalog = false,
-      this.downloading, this.progress = 0, this.message, this.error = false});
+      this.downloading, this.progress = 0, this.queue = const [], this.message, this.error = false});
 
   bool get ready => installed.isNotEmpty;
   bool get busy => downloading != null;
@@ -132,11 +143,11 @@ class OfflineMap {
   String pathOf(MapRegion r) => '$_dir/${r.file}';
 
   void _set({List<MapRegion>? catalog, List<MapRegion>? installed, bool? loadingCatalog,
-      String? downloading, double progress = 0, String? message, bool error = false}) {
+      String? downloading, double progress = 0, List<String>? queue, String? message, bool error = false}) {
     final s = state.value;
     state.value = MapState(catalog: catalog ?? s.catalog, installed: installed ?? s.installed,
         loadingCatalog: loadingCatalog ?? s.loadingCatalog, downloading: downloading, progress: progress,
-        message: message, error: error);
+        queue: queue ?? s.queue, message: message, error: error);
   }
 
   static List<MapRegion> _parse(Object? j) => [
@@ -207,9 +218,29 @@ class OfflineMap {
 
   void cancel() => _cancel = true;
 
-  /// 下載或更新一個地區；一次只下載一個
+  /// 下載或更新一個地區。一次只下載一個；下載中再按其他地區 = 排隊（再按一次取消排隊）
   Future<void> download(MapRegion region) async {
-    if (state.value.busy) return;
+    final s = state.value;
+    if (s.busy) {
+      if (s.downloading == region.id) return;
+      final q = s.queue.contains(region.id) ? [for (final x in s.queue) if (x != region.id) x] : [...s.queue, region.id];
+      _set(downloading: s.downloading, progress: s.progress, queue: q);
+      return;
+    }
+    await _downloadOne(region);
+    while (state.value.queue.isNotEmpty) {
+      final q = state.value.queue;
+      final next = state.value.catalog.where((r) => r.id == q.first).firstOrNull;
+      if (state.value.error || _cancel) { // 沒網路、空間不足或按了暫停：後面的也不用試
+        _set(queue: const [], message: state.value.message, error: state.value.error);
+        return;
+      }
+      _set(queue: q.sublist(1), message: state.value.message);
+      if (next != null) await _downloadOne(next);
+    }
+  }
+
+  Future<void> _downloadOne(MapRegion region) async {
     _cancel = false;
     _set(downloading: region.id);
     final client = clientFactory();
@@ -281,7 +312,7 @@ class OfflineMap {
     final old = state.value.installedOf(r.id);
     final list = [for (final x in state.value.installed) if (x.id != r.id) x, r];
     _write('installed.json', list);
-    _set(installed: list, message: tr('${r.zh}地圖下載完成', '${r.en} map downloaded'));
+    _set(installed: list, message: tr('${r.fullZh}地圖下載完成', '${r.en} map downloaded'));
     if (old != null && old.file != r.file) _delete(old);
   }
 

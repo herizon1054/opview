@@ -1241,7 +1241,7 @@ class _ViewerSettingsDialogState extends State<ViewerSettingsDialog> {
     final st = OfflineMap.instance.state.value;
     final status = st.busy ? tr('下載中 ${st.percent}%，請留在 opview', 'Downloading ${st.percent}%, stay in opview')
         : !st.ready ? tr('尚未下載，點這裡選擇地區', 'Nothing downloaded, tap to choose a region')
-        : st.installed.map((r) => r.name).join(tr('、', ', '));
+        : st.installed.map((r) => tr(r.fullZh, r.en)).join(tr('、', ', '));
     return _Opt(indent: true, title: tr('地圖地區', 'Map regions'), status: status,
       statusColor: st.ready || st.busy ? null : _warnColor,
       control: const Icon(Icons.chevron_right), onTap: () => unawaited(showMapRegions(context)));

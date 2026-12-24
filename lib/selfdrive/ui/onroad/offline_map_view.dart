@@ -323,7 +323,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     if (_mapError != null) return (tr('地圖載入失敗，點這裡刪除後重新下載', 'Map failed to load, tap to delete and download it again'), () => unawaited(showMapRegions(context)));
     if (st.busy && (_outside || _suggest != null)) return (tr('下載地圖中 ${st.percent}%', 'Downloading map ${st.percent}%'), null);
     if (_suggest case final r?) {
-      return (tr('這裡沒有地圖，點這裡下載${r.zh}（${r.sizeText}）', 'No map here, tap to download ${r.en} (${r.sizeText})'), () => unawaited(_data.download(r)));
+      return (tr('這裡沒有地圖，點這裡下載${r.fullZh}（${r.sizeText}）', 'No map here, tap to download ${r.en} (${r.sizeText})'), () => unawaited(_data.download(r)));
     }
     if (_outside) return (tr('這個地區還沒有地圖', 'No map for this area yet'), null);
     return switch (_gps) {
@@ -359,7 +359,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     final r = _suggest;
     final gps = _gps == _Gps.ok || _gps == _Gps.weak ? null : _message(st);
     final title = st.busy ? tr('下載地圖中 ${st.percent}%', 'Downloading map ${st.percent}%')
-        : r != null ? tr('下載${r.zh}離線地圖？', 'Download the ${r.en} map?')
+        : r != null ? tr('下載${r.fullZh}離線地圖？', 'Download the ${r.en} map?')
         : _outside ? tr('這個地區還沒有地圖', 'No map for this area yet')
         : tr('還沒有離線地圖', 'No offline map yet');
     final note = st.message ?? (r != null ? tr('${r.sizeText}，下載一次，之後不需要網路', '${r.sizeText}. Download once, no internet needed after that')

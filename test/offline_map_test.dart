@@ -163,6 +163,27 @@ void main() {
       expect(map.state.value.installed.single.id, 'aa');
     });
 
+    test('tapping more regions while downloading queues them; tapping again removes; errors stop the queue', () async {
+      final a = reg('aa', body), b = reg('bb', body), c = reg('cc', body);
+      serve({a: body, b: body, c: body});
+      await map.refreshCatalog();
+      final run = map.download(a);
+      await map.download(b);
+      await map.download(c);
+      expect(map.state.value.queue, ['bb', 'cc']);
+      await map.download(b);
+      expect(map.state.value.queue, ['cc']);
+      await run;
+      expect(map.state.value.installed.map((r) => r.id), ['aa', 'cc']);
+      expect(map.state.value.busy, isFalse);
+      map.clientFactory = () => MockClient((_) async => throw const SocketException('x'));
+      final fail = map.download(b);
+      await map.download(reg('cc', body, version: '20270301'));
+      await fail;
+      expect(map.state.value.queue, isEmpty);
+      expect(map.state.value.error, isTrue);
+    });
+
     test('resumes a partial file', () async {
       final a = reg('aa', body);
       Directory('${dir.path}/map').createSync();
@@ -347,6 +368,21 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('states are grouped under their country', (tester) async {
+      MapRegion st(String id, String zh, String en) => MapRegion.fromJson({
+        ..._region('us-$id', zh, en, [-120, 30, -110, 40]).toJson(), 'group': {'zh': '美國', 'en': 'United States'}})!;
+      final tx = st('texas', '德州', 'Texas'), ca = st('california', '加州', 'California');
+      map.debugReset(MapState(installed: [ca], catalog: [_tw, ca, tx]), dir: '/data/x');
+      await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: const MapRegionsDialog()));
+      expect(find.text('美國加州'), findsOneWidget); // 已下載：列在外面
+      expect(find.text('德州'), findsNothing);
+      await tester.tap(find.text('美國'));
+      await tester.pumpAndSettle();
+      expect(find.text('德州'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(MapRegion.fromJson(jsonDecode(jsonEncode(tx)))!.groupEn, 'United States');
+    });
 
     testWidgets('settings: switch, direction, file row', (tester) async {
       const channel = MethodChannel('org.dragonpilot.opview/system');

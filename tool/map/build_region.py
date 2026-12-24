@@ -118,7 +118,8 @@ def catalog(old, folder):
     out = []
     for r in REGIONS:  # 順序、名稱以 regions.json 為準；從清單拿掉的地區不再提供
         if r["id"] in have:
-            out.append({**have[r["id"]], "zh": r["zh"], "en": r["en"]})
+            m = {k: v for k, v in have[r["id"]].items() if k != "group"}
+            out.append({**m, "zh": r["zh"], "en": r["en"], **({"group": r["group"]} if "group" in r else {})})
     json.dump({"maps": out}, open("maps.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     for m in out:
         print(m["id"], m["version"], f'{m["size"] / 1048576:.0f} MB', "poly", sum(len(p) // 2 for p in m["poly"]))

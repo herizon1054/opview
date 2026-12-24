@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
+import 'package:opview/selfdrive/ui/settings/map_regions.dart';
 import 'package:opview/selfdrive/ui/settings/viewer_settings_dialog.dart';
 import 'package:opview/services/map_follow.dart';
 import 'package:opview/services/offline_map.dart';
@@ -21,8 +22,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'golden/mock_ui_state.dart';
 
-const _info = MapInfo(version: '20261224', file: 'taiwan-test.pmtiles',
-    sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', size: 57253984);
+const _sha = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+MapRegion _region(String id, String zh, String en, List<double> box, {int size = 57253984, String version = '20261224', String sha = _sha}) =>
+    MapRegion(id: id, zh: zh, en: en, version: version, file: '$id-$version-${sha.substring(0, 8)}.pmtiles', sha256: sha, size: size,
+        poly: [[box[0], box[1], box[0], box[3], box[2], box[3], box[2], box[1]]]);
+
+final _tw = _region('taiwan', '台灣', 'Taiwan', [118, 21.5, 122.5, 26.5]);
+final _jp = _region('japan', '日本', 'Japan', [122.6, 24, 146, 46], size: 700 * 1048576);
 
 Position _pos(double lat, double lon, {double speed = 0, double heading = 0, double accuracy = 5}) => Position(
     latitude: lat, longitude: lon, timestamp: DateTime(2026), accuracy: accuracy, altitude: 0, altitudeAccuracy: 0,
@@ -73,14 +80,26 @@ void main() {
     });
   });
 
-  test('manifest: file name and checksum must be well formed', () {
-    final ok = {'version': '20261224', 'file': 'taiwan-1.pmtiles', 'size': 5, 'sha256': _info.sha256};
-    expect(MapInfo.fromJson(ok)?.date, '2026-12-24');
-    expect(MapInfo.fromJson({...ok, 'file': '../x.pmtiles'}), isNull);
-    expect(MapInfo.fromJson({...ok, 'file': 'a/b.pmtiles'}), isNull);
-    expect(MapInfo.fromJson({...ok, 'sha256': 'x'}), isNull);
-    expect(MapInfo.fromJson({...ok, 'size': 0}), isNull);
-    expect(MapInfo.fromJson('x'), isNull);
+  test('catalog entry: file name, checksum and area must be well formed', () {
+    final ok = _tw.toJson();
+    expect(MapRegion.fromJson(jsonDecode(jsonEncode(ok)))?.date, '2026-12-24');
+    expect(MapRegion.fromJson({...ok, 'file': '../x.pmtiles'}), isNull);
+    expect(MapRegion.fromJson({...ok, 'file': 'a/b.pmtiles'}), isNull);
+    expect(MapRegion.fromJson({...ok, 'sha256': 'x'}), isNull);
+    expect(MapRegion.fromJson({...ok, 'size': 0}), isNull);
+    expect(MapRegion.fromJson({...ok, 'poly': []}), isNull);
+    expect(MapRegion.fromJson({...ok, 'poly': [[1, 2, 3]]}), isNull);
+    expect(MapRegion.fromJson('x'), isNull);
+    expect(_jp.sizeText, '700 MB');
+  });
+
+  test('region at a position: inside, outside, smaller one wins when overlapping', () {
+    final all = [_tw, _jp];
+    expect(MapRegion.at(all, 24.16, 120.65)?.id, 'taiwan');
+    expect(MapRegion.at(all, 35.68, 139.77)?.id, 'japan');
+    expect(MapRegion.at(all, 37.77, -122.4), isNull);
+    final city = _region('city', 'c', 'c', [139, 35, 140, 36]);
+    expect(MapRegion.at([_jp, city], 35.68, 139.77)?.id, 'city');
   });
 
   group('download', () {
@@ -88,12 +107,17 @@ void main() {
     final body = List<int>.generate(5000, (i) => i % 251);
     String sha(List<int> b) => sha256.convert(b).toString();
     var requests = <http.BaseRequest>[];
-    void serve(List<int> data, {String version = '20261224', String? digest}) {
+    MapRegion reg(String id, List<int> b, {String version = '20261224', String? digest}) =>
+        _region(id, id, id, [0, 0, 1, 1], size: b.length, version: version, sha: digest ?? sha(b));
+    void serve(Map<MapRegion, List<int>> files) {
       requests = [];
-      final m = {'version': version, 'file': 'taiwan-$version.pmtiles', 'size': data.length, 'sha256': digest ?? sha(data)};
       map.clientFactory = () => MockClient((r) async {
         requests.add(r);
-        if (r.url.toString() == mapManifestUrl) return http.Response(jsonEncode(m), 200);
+        if (r.url.toString() == mapCatalogUrl) {
+          return http.Response.bytes(utf8.encode(jsonEncode({'maps': files.keys.toList()})), 200);
+        }
+        final data = files.entries.where((e) => e.key.url == r.url.toString()).firstOrNull?.value;
+        if (data == null) return http.Response('', 404);
         final range = r.headers['Range'];
         final from = range == null ? 0 : int.parse(range.substring(6, range.length - 1));
         return http.Response.bytes(data.sublist(from), range == null ? 200 : 206);
@@ -103,51 +127,81 @@ void main() {
     setUp(() {
       dir = Directory.systemTemp.createTempSync('opview_map');
       map.dirFactory = () async => Directory('${dir.path}/map');
-      map.state.value = const MapState();
+      map.debugReset(const MapState());
     });
-    tearDown(() { map.state.value = const MapState(); dir.deleteSync(recursive: true); });
+    tearDown(() { map.debugReset(const MapState()); dir.deleteSync(recursive: true); });
+    File fileOf(String id) => File(map.pathOf(map.state.value.installedOf(id)!));
 
-    test('downloads, verifies, then says up to date; a new version replaces the old file', () async {
-      serve(body);
-      await map.download();
-      expect(map.state.value.ready, isTrue);
-      final old = File(map.state.value.path!);
-      expect(old.readAsBytesSync(), body);
-      await map.download();
-      expect(requests.where((r) => r.url.path.endsWith('.pmtiles')).length, 1, reason: '同一版不重新下載');
-      final next = body.reversed.toList();
-      serve(next, version: '20270301');
-      await map.download();
-      expect(map.state.value.installed!.version, '20270301');
+    test('several regions side by side; update replaces only its own file; survives a restart; delete', () async {
+      final a = reg('aa', body), b = reg('bb', body.reversed.toList());
+      serve({a: body, b: body.reversed.toList()});
+      await map.refreshCatalog();
+      expect(map.state.value.catalog.length, 2);
+      await map.download(a);
+      await map.download(b);
+      expect(map.state.value.installed.map((r) => r.id), ['aa', 'bb']);
+      expect(fileOf('aa').readAsBytesSync(), body);
+      final old = fileOf('aa');
+      final next = [...body, 1];
+      final a2 = reg('aa', next, version: '20270301');
+      serve({a2: next, b: body.reversed.toList()});
+      await map.refreshCatalog();
+      expect(map.state.value.hasUpdate(a2), isTrue);
+      expect(map.state.value.hasUpdate(b), isFalse);
+      await map.download(a2);
       expect(old.existsSync(), isFalse);
-      await map.remove();
-      expect(map.state.value.ready, isFalse);
-      expect(Directory('${dir.path}/map').existsSync(), isFalse);
+      expect(fileOf('bb').existsSync(), isTrue);
+      map.debugReset(const MapState()); // 重開 App、沒有網路
+      map.clientFactory = () => MockClient((_) async => throw const SocketException('x'));
+      await map.load();
+      expect(map.state.value.installed.map((r) => r.id).toSet(), {'aa', 'bb'});
+      expect(map.state.value.installedOf('aa')!.version, '20270301');
+      expect(map.state.value.catalog.length, 2);
+      final gone = fileOf('bb');
+      map.remove(b);
+      expect(gone.existsSync(), isFalse);
+      expect(map.state.value.installed.single.id, 'aa');
     });
 
     test('resumes a partial file', () async {
+      final a = reg('aa', body);
       Directory('${dir.path}/map').createSync();
-      File('${dir.path}/map/taiwan-20261224.pmtiles.part').writeAsBytesSync(body.sublist(0, 1200));
-      serve(body);
-      await map.download();
+      File('${dir.path}/map/${a.file}.part').writeAsBytesSync(body.sublist(0, 1200));
+      serve({a: body});
+      await map.download(a);
       expect(requests.last.headers['Range'], 'bytes=1200-');
-      expect(File(map.state.value.path!).readAsBytesSync(), body);
+      expect(fileOf('aa').readAsBytesSync(), body);
     });
 
     test('bad checksum is never used and keeps the installed map', () async {
-      serve(body);
-      await map.download();
-      serve(body.reversed.toList(), version: '20270301', digest: sha([1]));
-      await map.download();
+      final a = reg('aa', body);
+      serve({a: body});
+      await map.download(a);
+      final bad = reg('aa', body, version: '20270301', digest: sha([1]));
+      serve({bad: body});
+      await map.download(bad);
       expect(map.state.value.error, isTrue);
-      expect(map.state.value.installed!.version, '20261224');
-      expect(File(map.state.value.path!).existsSync(), isTrue);
+      expect(map.state.value.installedOf('aa')!.version, '20261224');
+      expect(fileOf('aa').existsSync(), isTrue);
       expect(Directory('${dir.path}/map').listSync().where((f) => f.path.endsWith('.part')), isEmpty);
     });
 
-    test('no internet: clear error, not busy', () async {
+    test('file already replaced on the server: asks again and refreshes the list', () async {
+      final a = reg('aa', body), a2 = reg('aa', body, version: '20270301');
+      serve({a2: body});
+      await map.download(a);
+      expect(map.state.value.error, isTrue);
+      await map.refreshCatalog(quiet: true);
+      expect(map.state.value.catalog.single.version, '20270301');
+    });
+
+    test('no internet: clear error, not busy; quiet refresh shows nothing', () async {
       map.clientFactory = () => MockClient((_) async => throw const SocketException('x'));
-      await map.download();
+      await map.refreshCatalog(quiet: true);
+      expect(map.state.value.message, isNull);
+      await map.refreshCatalog();
+      expect(map.state.value.error, isTrue);
+      await map.download(reg('aa', body));
       expect(map.state.value.busy, isFalse);
       expect(map.state.value.error, isTrue);
     });
@@ -160,8 +214,8 @@ void main() {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       gps = StreamController<Position>.broadcast();
-      map.dirFactory = () async => Directory('/nonexistent-opview');
-      map.state.value = const MapState(installed: _info, path: '/data/x/taiwan-test.pmtiles');
+      map.clientFactory = () => MockClient((_) async => throw const SocketException('x'));
+      map.debugReset(MapState(installed: [_tw], catalog: [_tw, _jp]), dir: '/data/x');
       OfflineMapView.debugPositions = gps.stream;
       OfflineMapView.debugNight = false;
       OfflineMapView.debugMapBuilder = (s, c) { style = s; cam = c; return const SizedBox.expand(key: ValueKey('fake-map')); };
@@ -170,7 +224,7 @@ void main() {
       OfflineMapView.debugPositions = null;
       OfflineMapView.debugNight = null;
       OfflineMapView.debugMapBuilder = null;
-      map.state.value = const MapState();
+      map.debugReset(const MapState());
       AppLang.instance.debugSet(LangMode.zh);
       gps.close();
     });
@@ -210,7 +264,7 @@ void main() {
       await tester.pump(); await tester.pump();
       expect(find.text('GPS 定位中…'), findsNothing);
       expect(cam!.bearing, 45);
-      expect(style, contains('pmtiles://file:///data/x/taiwan-test.pmtiles'));
+      expect(style, contains('pmtiles://file:///data/x/taiwan-20261224-01234567.pmtiles'));
       expect(style, isNot(contains('__')));
       final z = cam!.zoom;
       await tester.tap(find.byIcon(Icons.add)); await tester.pump();
@@ -237,16 +291,61 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('no map file: asks to download, no overflow; English too', (tester) async {
-      map.state.value = const MapState();
+    testWidgets('nothing downloaded: suggests the region of the car, no overflow; English too', (tester) async {
+      map.debugReset(MapState(catalog: [_tw, _jp]), dir: '/data/x');
       await open(tester);
-      expect(find.text('下載地圖'), findsOneWidget);
+      expect(find.text('還沒有離線地圖'), findsOneWidget);
+      expect(find.text('選擇地區'), findsOneWidget);
+      gps.add(_pos(35.68, 139.77));
+      await tester.pump(); await tester.pump();
+      expect(find.text('下載日本離線地圖？'), findsOneWidget);
+      expect(find.textContaining('700 MB'), findsOneWidget);
       AppLang.instance.debugSet(LangMode.en);
       await tester.pump(); await tester.pump();
-      expect(find.text('Download map'), findsOneWidget);
+      expect(find.text('Download the Japan map?'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await close(tester);
     });
+
+    testWidgets('leaving the downloaded area: keeps the map, offers the new region; switches when installed', (tester) async {
+      await open(tester);
+      gps.add(_pos(35.68, 139.77));
+      await tester.pump(); await tester.pump();
+      expect(style, contains('taiwan-'));
+      expect(find.text('這裡沒有地圖，點這裡下載日本（700 MB）'), findsOneWidget);
+      map.state.value = MapState(installed: [_tw, _jp], catalog: [_tw, _jp]);
+      await tester.pump(); await tester.pump();
+      expect(style, contains('japan-'));
+      expect(find.textContaining('這裡沒有地圖'), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('area without any map says so', (tester) async {
+      await open(tester);
+      gps.add(_pos(48.85, 2.35));
+      await tester.pump(); await tester.pump();
+      expect(find.text('這個地區還沒有地圖'), findsOneWidget);
+      await close(tester);
+    });
+
+    for (final lang in [LangMode.zh, LangMode.en]) {
+      testWidgets('region list: download, update, delete (${lang.name})', (tester) async {
+        AppLang.instance.debugSet(lang);
+        final newer = _region('taiwan', '台灣', 'Taiwan', [118, 21.5, 122.5, 26.5], version: '20270301', sha: _sha.replaceFirst('0', 'f'));
+        map.debugReset(MapState(installed: [_tw], catalog: [newer, _jp]), dir: '/data/x');
+        tester.view.physicalSize = const Size(360, 700);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(() { tester.view.resetPhysicalSize(); tester.view.resetDevicePixelRatio(); });
+        await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: const MapRegionsDialog()));
+        expect(find.byIcon(Icons.refresh), findsOneWidget);
+        expect(find.byIcon(Icons.download), findsOneWidget);
+        expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+        map.state.value = MapState(installed: [_tw], catalog: [newer, _jp], downloading: 'japan', progress: .4);
+        await tester.pump();
+        expect(find.textContaining('40%'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('settings: switch, direction, file row', (tester) async {
       const channel = MethodChannel('org.dragonpilot.opview/system');
@@ -260,12 +359,12 @@ void main() {
       await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(),
           home: ViewerSettingsDialog(settings: s, initialPage: SettingsPage.display)));
       await tester.pump();
-      expect(find.text('地圖檔'), findsNothing);
+      expect(find.text('地圖地區'), findsNothing);
       await tester.tap(find.text('下方顯示地圖'));
       await tester.pump();
       expect(s.mapEnabled, isTrue);
-      expect(find.text('台灣 2026-12-24｜55 MB'), findsOneWidget);
-      expect(find.text('更新地圖'), findsOneWidget);
+      expect(find.text('地圖地區'), findsOneWidget);
+      expect(find.text('台灣'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

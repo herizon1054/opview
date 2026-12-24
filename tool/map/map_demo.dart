@@ -40,35 +40,45 @@ Future<void> main() async {
 
   final phase = ValueNotifier(0);
   void go(int p) {
-    debugPrint('MAPDEMO phase $p');
-    phase.value = p;
-  }
-
-  void setup(int p) {
-    // 第一次開（要下載）：1 市區白天、2 高速公路夜晚；第二次開（飛航模式）：0 市區夜晚、3 真的 GPS
+    // 第一次開：1 台中白天（建議下載）、2 香港夜晚、5 東京（沒下載 → 提示）
+    // 第二次開（飛航模式）：0 台中夜晚、4 英文、3 真的 GPS
+    AppLang.instance.debugSet(p == 4 ? LangMode.en : LangMode.zh);
     OfflineMapView.debugNight = p == 0 || p == 2;
     OfflineMapView.debugPositions = switch (p) {
-      0 || 1 => _drive(24.1640, 120.6415, 122, 13),
-      2 => _drive(24.2010, 120.6480, 20, 27),
+      0 || 1 || 4 => _drive(24.1640, 120.6415, 122, 13),
+      2 => _drive(22.3010, 114.1720, 5, 12),
+      5 => _drive(35.6812, 139.7671, 0, 12),
       _ => null,
     };
+    phase.value = p;
+    debugPrint('MAPDEMO phase $p');
   }
 
-  setup(had ? 0 : 1);
+  final m = OfflineMap.instance;
+  Future<void> get(String id) async {
+    await m.download(m.state.value.catalog.firstWhere((r) => r.id == id));
+    debugPrint('MAPDEMO download $id ${m.state.value.installedOf(id)?.sizeText} ${m.state.value.message}');
+  }
+  Future<void> wait(int s) => Future<void>.delayed(Duration(seconds: s));
+
+  go(had ? 0 : 1);
   runApp(ValueListenableBuilder(valueListenable: phase, builder: (_, p, __) => MaterialApp(
     debugShowCheckedModeBanner: false, theme: ThemeData.dark(),
     home: AugmentedRoadView(key: ValueKey(p), uiState: state, settings: settings, onExit: () {}))));
-  debugPrint('MAPDEMO start installed=$had');
+  debugPrint('MAPDEMO start installed=${m.state.value.installed.map((r) => r.id)}');
   if (!had) {
-    await Future<void>.delayed(const Duration(seconds: 25)); // 先截「下載地圖」畫面
-    await OfflineMap.instance.download();
-    debugPrint('MAPDEMO download ${OfflineMap.instance.state.value.ready} ${OfflineMap.instance.state.value.message}');
-    await Future<void>.delayed(const Duration(seconds: 45));
-    setup(2);
+    await wait(30); // 地區清單由畫面自己取得，先截「建議下載」
+    debugPrint('MAPDEMO catalog ${m.state.value.catalog.map((r) => '${r.id}:${r.sizeText}')}');
+    await get('taiwan');
+    await wait(40);
+    await get('hong-kong');
     go(2);
+    await wait(40);
+    go(5);
   } else {
-    await Future<void>.delayed(const Duration(seconds: 45));
-    setup(3);
+    await wait(40);
+    go(4);
+    await wait(40);
     go(3);
   }
 }

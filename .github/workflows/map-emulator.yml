@@ -11,6 +11,7 @@ on:
       - assets/map/**
       - lib/selfdrive/ui/onroad/offline_map_view.dart
       - lib/services/offline_map.dart
+      - lib/selfdrive/ui/settings/map_regions.dart
       - android/app/src/main/kotlin/org/dragonpilot/opview/OpviewMap.kt
 
 concurrency:

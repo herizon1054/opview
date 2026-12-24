@@ -2,6 +2,7 @@
 //
 //   畫圖：Android MapLibre（OpviewMap.kt），地圖檔、樣式、字型都在手機裡（services/offline_map.dart）
 //   定位：手機 GPS，每秒一次；鏡頭用 1 秒等速滑到預估位置
+//   地區：依位置選手機裡的地圖；沒有的話，用地區清單建議要下載哪一個
 //   車子箭頭疊在固定位置，移動的是地圖。不能用手拖曳（避免行車中操作），只有 ＋、－、方向三個按鈕
 //   地圖只供參考：不會傳給 comma，也不影響車輛控制
 import 'dart:async';
@@ -14,6 +15,7 @@ import 'package:opview/common/i18n.dart';
 import 'package:opview/services/map_follow.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
+import 'package:opview/selfdrive/ui/settings/map_regions.dart' show showMapRegions;
 
 /// 車子在地圖上的高度比例（和 OpviewMap.kt 的 CAR_Y 相同）
 const mapCarY = .68;
@@ -54,6 +56,13 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
   String? _styleDay, _styleNight;
   String? _mapError;
   bool? _sentNight, _sentEn;
+  String? _madeFor;
+  /// 目前顯示的地區（手機裡的地圖）
+  MapRegion? _shown;
+  /// 車子所在、但手機裡沒有的地區；null 且 [_outside] = 清單裡也沒有
+  MapRegion? _suggest;
+  bool _outside = false;
+  bool _askedCatalog = false;
 
   bool get _headingUp => widget.settings.mapHeadingUp;
 
@@ -76,13 +85,38 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     } catch (e) {
       debugPrint('[opview] 地圖樣式讀取失敗：$e');
     }
-    if (mounted && _data.state.value.ready) await _startGps();
+    if (!mounted) return;
     _data.state.addListener(_onData);
+    _pickRegion();
+    await _startGps();
   }
 
-  void _onData() {
-    // 剛下載完：開始定位
-    if (mounted && _data.state.value.ready && _sub == null) unawaited(_startGps());
+  void _onData() { if (mounted) _pickRegion(); }
+
+  /// 依車子位置選地區（位置改變、下載完成、取得清單時）
+  void _pickRegion() {
+    final st = _data.state.value;
+    final la = _follow.lat, lo = _follow.lon;
+    MapRegion? shown, suggest;
+    var outside = false;
+    if (la == null || lo == null) {
+      shown = st.installed.where((r) => r.id == _shown?.id).firstOrNull ?? st.installed.firstOrNull;
+    } else {
+      final here = MapRegion.at(st.installed, la, lo);
+      // 開出範圍：先保留原本的地圖，另外提示
+      shown = here ?? st.installed.where((r) => r.id == _shown?.id).firstOrNull ?? st.installed.firstOrNull;
+      if (here == null) {
+        suggest = MapRegion.at(st.catalog, la, lo);
+        outside = suggest == null && st.catalog.isNotEmpty;
+        if (!_askedCatalog && suggest == null) {
+          _askedCatalog = true;
+          unawaited(_data.refreshCatalog(quiet: true));
+        }
+      }
+    }
+    if (shown?.file != _shown?.file || suggest?.file != _suggest?.file || outside != _outside) {
+      setState(() { _shown = shown; _suggest = suggest; _outside = outside; });
+    }
   }
 
   bool _nightNow() => OfflineMapView.debugNight ?? isNight(DateTime.now(), _follow.lat ?? 23.7, _follow.lon ?? 121);
@@ -106,6 +140,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
       if (last != null && !_follow.hasFix) {
         _follow.update(lat: last.latitude, lon: last.longitude, speed: 0, heading: -1);
         setState(() => _night = _nightNow());
+        _pickRegion();
         _push(0);
       }
       _sub = Geolocator.getPositionStream(locationSettings: AndroidSettings(
@@ -134,6 +169,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     _lastFix = DateTime.now();
     _follow.update(lat: p.latitude, lon: p.longitude, speed: p.speed, heading: p.heading);
     if (_gps != _Gps.ok || !_headingUp || first) setState(() => _gps = _Gps.ok);
+    if (first) _pickRegion();
     _push(first ? 0 : 1000);
   }
 
@@ -141,17 +177,19 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     if (!mounted) return;
     final n = _nightNow();
     if (n != _night) { setState(() => _night = n); _sendStyle(); }
+    _pickRegion();
     final last = _lastFix;
     if (_gps == _Gps.ok && last != null && DateTime.now().difference(last) > const Duration(seconds: 8)) _setGps(_Gps.weak);
     // 使用者從系統設定打開定位後回來：自動恢復
-    if (_sub == null && _data.state.value.ready && _gps == _Gps.off) unawaited(_startGps(ask: false));
+    if (_sub == null && _gps == _Gps.off) unawaited(_startGps(ask: false));
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused) {
       _stopGps(); // 離開 App：不看地圖就不用 GPS
-    } else if (s == AppLifecycleState.resumed && _data.state.value.ready) {
+    } else if (s == AppLifecycleState.resumed) {
+      _askedCatalog = false; // 回到 App 可能剛連上網：需要時再取一次清單
       unawaited(_startGps(ask: false));
     }
   }
@@ -169,8 +207,9 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
 
   String? _style() {
     final s = _night ? _styleNight : _styleDay;
-    final path = _data.state.value.path;
-    if (s == null || path == null) return null;
+    final region = _shown;
+    if (s == null || region == null) return null;
+    final path = _data.pathOf(region);
     return s.replaceAll('"__NAME__"', AppLang.isEn ? '["coalesce",["get","name_en"],["get","name"]]' : '["get","name"]')
         .replaceAll('__PMTILES__', 'file://$path');
   }
@@ -212,9 +251,9 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     if (style == null) return const SizedBox.expand();
     final test = OfflineMapView.debugMapBuilder;
     if (test != null) return test(style, _camera);
-    if (_channel == null) { _sentNight = _night; _sentEn = AppLang.isEn; }
+    if (_channel == null || _madeFor != _shown?.file) { _madeFor = _shown?.file; _sentNight = _night; _sentEn = AppLang.isEn; }
     return IgnorePointer(child: AndroidView(
-      key: ValueKey(_data.state.value.path),
+      key: ValueKey(_shown?.file),
       viewType: _viewType,
       creationParams: {..._args(_camera), 'style': style},
       creationParamsCodec: const StandardMessageCodec(),
@@ -238,16 +277,16 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
         borderRadius: BorderRadius.circular(14),
         child: ColoredBox(
           color: _night ? const Color(0xFF10161D) : const Color(0xFFF3F1EC),
-          child: st.ready ? _ready() : _needDownload(st),
+          child: _shown != null ? _ready(st) : _needDownload(st),
         ),
       );
     },
   );
 
-  Widget _ready() {
+  Widget _ready(MapState st) {
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _sendStyle(); }); // 語言切換
     final fg = _night ? Colors.white : const Color(0xFF2B2F36);
-    final msg = _message();
+    final msg = _message(st);
     return LayoutBuilder(builder: (context, box) {
       const car = 46.0;
       return Stack(fit: StackFit.expand, children: [
@@ -280,8 +319,13 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     });
   }
 
-  (String, VoidCallback?)? _message() {
-    if (_mapError != null) return (tr('地圖載入失敗，請到顯示設定刪除後重新下載', 'Map failed to load. Delete and download it again in settings'), null);
+  (String, VoidCallback?)? _message(MapState st) {
+    if (_mapError != null) return (tr('地圖載入失敗，點這裡刪除後重新下載', 'Map failed to load, tap to delete and download it again'), () => unawaited(showMapRegions(context)));
+    if (st.busy && (_outside || _suggest != null)) return (tr('下載地圖中 ${st.percent}%', 'Downloading map ${st.percent}%'), null);
+    if (_suggest case final r?) {
+      return (tr('這裡沒有地圖，點這裡下載${r.zh}（${r.sizeText}）', 'No map here, tap to download ${r.en} (${r.sizeText})'), () => unawaited(_data.download(r)));
+    }
+    if (_outside) return (tr('這個地區還沒有地圖', 'No map for this area yet'), null);
     return switch (_gps) {
       _Gps.ok => null,
       _Gps.waiting => (tr('GPS 定位中…', 'Waiting for GPS…'), null),
@@ -312,21 +356,30 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
 
   Widget _needDownload(MapState st) {
     final fg = _night ? Colors.white : const Color(0xFF2B2F36);
+    final r = _suggest;
+    final gps = _gps == _Gps.ok || _gps == _Gps.weak ? null : _message(st);
+    final title = st.busy ? tr('下載地圖中 ${st.percent}%', 'Downloading map ${st.percent}%')
+        : r != null ? tr('下載${r.zh}離線地圖？', 'Download the ${r.en} map?')
+        : _outside ? tr('這個地區還沒有地圖', 'No map for this area yet')
+        : tr('還沒有離線地圖', 'No offline map yet');
+    final note = st.message ?? (r != null ? tr('${r.sizeText}，下載一次，之後不需要網路', '${r.sizeText}. Download once, no internet needed after that')
+        : gps?.$1 ?? tr('選擇要下載的地區', 'Choose a region to download'));
     return Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: FittedBox(fit: BoxFit.scaleDown,
-      child: SizedBox(width: 280, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(st.phase == MapPhase.downloading ? tr('下載地圖中 ${((st.progress ?? 0) * 100).round()}%', 'Downloading map ${((st.progress ?? 0) * 100).round()}%')
-            : tr('還沒有離線地圖', 'No offline map yet'), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: fg)),
+      child: SizedBox(width: 300, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: fg)),
         const SizedBox(height: 8),
-        if (st.phase == MapPhase.downloading)
+        if (st.busy)
           LinearProgressIndicator(value: st.progress)
         else ...[
-          Text(st.message ?? tr('台灣全區約 55 MB\n下載一次，之後不需要網路', 'All of Taiwan, about 55 MB\nDownload once, no internet needed after that'),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: st.error ? const Color(0xFFE5484D) : fg.withValues(alpha: .75))),
+          GestureDetector(onTap: st.message == null && r == null ? gps?.$2 : null, child: Text(note, textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: st.error ? const Color(0xFFE5484D) : fg.withValues(alpha: .75)))),
           const SizedBox(height: 10),
-          FilledButton.icon(onPressed: st.busy ? null : () => unawaited(_data.download()),
-            icon: const Icon(Icons.download, size: 18),
-            label: Text(st.phase == MapPhase.checking ? tr('連線中…', 'Connecting…') : tr('下載地圖', 'Download map'))),
+          if (r != null)
+            FilledButton.icon(onPressed: () => unawaited(_data.download(r)),
+              icon: const Icon(Icons.download, size: 18), label: Text(tr('下載地圖', 'Download map'))),
+          TextButton(onPressed: () => unawaited(showMapRegions(context)),
+            child: Text(r != null ? tr('選擇其他地區', 'Choose another region') : tr('選擇地區', 'Choose a region'),
+              style: TextStyle(color: fg))),
         ],
       ])))));
   }

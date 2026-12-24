@@ -37,6 +37,7 @@ import 'package:opview/selfdrive/ui/op_look.dart';
 import 'package:opview/selfdrive/ui/home/captures_page.dart' show CapturesPage, CaptureKind, askCaptureNotifyPermission;
 import 'about.dart';
 import 'language_picker.dart';
+import 'map_regions.dart';
 import 'offline_perf_test_page.dart';
 import 'replay_test_page.dart';
 import 'package:opview/common/i18n.dart';
@@ -420,17 +421,19 @@ String get _helpHudCard => tr('顯示儀表卡片（MAX｜車速｜前車）。\
         '・Not used by the stock layout and landscape HUDs');
 String get _helpMap => tr('直向 opview 儀表卡片下方的空白處顯示地圖，跟著車子移動，白天與夜晚自動換色。\n\n'
     '【第一次使用】\n'
-    '・下載台灣地圖檔（約 55 MB），之後不需要網路\n'
+    '・依所在位置建議要下載的地區，下載後不需要網路\n'
     '・需要手機定位權限\n\n'
     '【注意】\n'
+    '・可以下載多個地區，依位置自動切換\n'
     '・沒有即時路況，也不能導航\n'
     '・只顯示在手機上，不會傳給 comma，也不影響車輛控制\n'
     '・會多用一些電；離開 opview 時自動停止\n'
     '・地圖資料 © OpenStreetMap contributors', 'Shows a map in the empty area below the dashboard card in portrait. It follows the car and switches between day and night colors.\n\n'
         '【First use】\n'
-        '・Download the Taiwan map (about 55 MB), no internet needed after that\n'
+        '・Suggests the region to download from your location, no internet needed after that\n'
         '・Needs the location permission\n\n'
         '【Notes】\n'
+        '・You can download several regions, the map switches by location\n'
         '・No live traffic and no navigation\n'
         '・Shown on the phone only. Nothing is sent to comma and vehicle control is not affected\n'
         '・Uses some extra battery, stops when you leave opview\n'
@@ -1233,34 +1236,15 @@ class _ViewerSettingsDialogState extends State<ViewerSettingsDialog> {
       ]));
   }
 
-  /// 離線地圖檔：下載 / 更新 / 刪除（行車畫面 → 離線地圖）
+  /// 離線地圖的地區（點了開地區清單：下載 / 更新 / 刪除，map_regions.dart）
   Widget _mapDataOpt() {
-    final m = OfflineMap.instance;
-    final st = m.state.value;
-    final have = st.installed;
-    final base = have == null ? tr('尚未下載（約 55 MB）', 'Not downloaded (about 55 MB)')
-        : tr('台灣 ${have.date}｜${have.sizeText}', 'Taiwan ${have.date} | ${have.sizeText}');
-    final status = switch (st.phase) {
-      MapPhase.checking => tr('檢查中…', 'Checking…'),
-      MapPhase.downloading => tr('下載中 ${((st.progress ?? 0) * 100).round()}%，請留在 opview', 'Downloading ${((st.progress ?? 0) * 100).round()}%, stay in opview'),
-      MapPhase.idle => st.message == null ? base : '$base\n${st.message}',
-    };
-    return _Opt(indent: true, title: tr('地圖檔', 'Map file'), status: status, statusColor: st.error ? _warnColor : null,
-      below: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (st.phase == MapPhase.downloading)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: LinearProgressIndicator(value: st.progress)),
-        Wrap(spacing: 8, children: [
-          if (st.phase == MapPhase.downloading)
-            TextButton(onPressed: m.cancel, child: Text(tr('暫停', 'Pause')))
-          else ...[
-            OutlinedButton.icon(icon: Icon(have == null ? Icons.download : Icons.refresh, size: 18),
-              label: Text(have == null ? tr('下載地圖', 'Download map') : tr('更新地圖', 'Update map')),
-              onPressed: st.busy ? null : () => unawaited(m.download())),
-            if (have != null)
-              TextButton(onPressed: st.busy ? null : () => unawaited(m.remove()), child: Text(tr('刪除', 'Delete'))),
-          ],
-        ]),
-      ]));
+    final st = OfflineMap.instance.state.value;
+    final status = st.busy ? tr('下載中 ${st.percent}%，請留在 opview', 'Downloading ${st.percent}%, stay in opview')
+        : !st.ready ? tr('尚未下載，點這裡選擇地區', 'Nothing downloaded, tap to choose a region')
+        : st.installed.map((r) => r.name).join(tr('、', ', '));
+    return _Opt(indent: true, title: tr('地圖地區', 'Map regions'), status: status,
+      statusColor: st.ready || st.busy ? null : _warnColor,
+      control: const Icon(Icons.chevron_right), onTap: () => unawaited(showMapRegions(context)));
   }
 
   static String _layoutLabel(ViewerLayout l) => switch (l) {

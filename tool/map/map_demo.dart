@@ -1,4 +1,4 @@
-// 離線地圖的模擬器測試畫面（只給 .github/workflows/map-emulator.yml 用，不會包進正式 APK）
+// 離線地圖的模擬器測試流程（只給 .github/workflows/map-emulator.yml 用，不會包進正式 APK）
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:async';
 import 'dart:math' as math;

@@ -1,5 +1,5 @@
 PKG=org.dragonpilot.opview
-adb install -r "$(find build/app/outputs -name 'app*profile.apk' | head -1)"
+adb install -r build/app/outputs/flutter-apk/app-x86_64-profile.apk || adb install -r build/app/outputs/flutter-apk/app-profile.apk || exit 1
 adb logcat -c; adb shell am start -n $PKG/.MainActivity
 for v in full nooneway nopoi names nohalo poionly; do
   for i in $(seq 90); do adb logcat -d | grep -q "MAPVAR show $v" && break; sleep 1; done

@@ -15,7 +15,7 @@ on:
   schedule:
     - cron: '23 19 4 */2 *'
   push:
-    branches: [map-test]
+    branches: [main]
     paths:
       - tool/map/regions.json
       - tool/map/build_region.py

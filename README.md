@@ -97,6 +97,7 @@ opview shows [openpilot](https://github.com/commaai/openpilot)'s driving view li
 - **Driving view:** dashboard, stock openpilot, or dashboard with an info box, in portrait and landscape.
 - **Landscape HUD:** Jimmy, Style 1, Style 2 and Style 3.
 - **3D road view:** detects nearby vehicles on the phone and draws them on a three-lane 3D road (Android).
+- **Offline map:** a map of Taiwan below the video in portrait that follows the car. Download once, no internet needed after that (Android). Map data © OpenStreetMap contributors.
 - **Driving alerts:** lead car moving, green light, stop timer, close-range warning and cruise disengaged, with Google voice or a tone.
 - **AI voice assistant:** take screenshots, record, ask for speed, weather or the current road, or find nearby places in Google Maps. Gemini answers other questions with your own free API key.
 - **Outside the app:** keeps the connection and alert sounds in the background, with an optional floating window.

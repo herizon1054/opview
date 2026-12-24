@@ -223,8 +223,16 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     if (s == null || region == null) return null;
     final path = _data.pathOf(region);
     return s.replaceAll('"__NAME__"', AppLang.isEn ? '["coalesce",["get","name_en"],["get","name"]]' : '["get","name"]')
+        .replaceAll('"__SHOP__"', _shopLabel(AppLang.isEn))
         .replaceAll('__PMTILES__', 'file://$path');
   }
+
+  /// 加油站 / 超市 / 便利商店的標籤：品牌（短）→ 店名 → 種類
+  static String _shopLabel(bool en) => en
+      ? '["coalesce",["get","brand_en"],["get","brand"],["get","name_en"],["get","name"],'
+          '["match",["get","kind"],"fuel","Gas station","supermarket","Supermarket","Convenience store"]]'
+      : '["coalesce",["get","brand"],["get","name"],'
+          '["match",["get","kind"],"fuel","加油站","supermarket","超市","便利商店"]]';
 
   void _sendStyle() {
     final s = _style();

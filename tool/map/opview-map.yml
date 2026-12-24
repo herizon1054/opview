@@ -212,6 +212,21 @@ layers:
     - *name_en
 - id: poi
   features:
+  # 優先顯示：加油站、超市、便利商店。沒有名稱也保留（App 顯示品牌或種類）
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      amenity: fuel
+      shop: [supermarket, convenience]
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+    - key: brand
+    - key: brand_en
+      tag_value: brand:en
   - source: osm
     geometry: innermost_point
     min_zoom:
@@ -221,11 +236,11 @@ layers:
           railway: station
           highway: motorway_junction
     include_when:
-      amenity: [fuel, hospital, police, charging_station, university, college, school, townhall]
+      amenity: [hospital, police, charging_station, university, college, school, townhall]
       railway: station
       highway: [motorway_junction, rest_area, services]
       tourism: [attraction, museum]
-      shop: [mall, department_store, supermarket]
+      shop: [mall, department_store]
     exclude_when:
       name: ''
     attributes:

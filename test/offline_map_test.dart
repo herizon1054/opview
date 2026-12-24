@@ -381,7 +381,7 @@ void main() {
         }
         await close(tester);
       }
-      final state = createMockUIState();
+      final state = createMockUIState()..modernOverlay = true;
       s.mapEnabled = true;
       await pumpAt(const Size(844, 390), s, state);
       final mapState = tester.state(find.byType(OfflineMapView));

@@ -1,0 +1,126 @@
+# 離線地圖檔：OpenStreetMap 各地區資料（Geofabrik）→ opview 用的向量地圖（PMTiles）→ Releases 的 map-data
+#   App 從 releases/download/map-data/maps.json 讀地區清單（名稱、範圍、大小、檢查碼），使用者選的地區下載一次
+#   新增地區：在 tool/map/regions.json 加一行（id 用 Geofabrik 的名稱），再推送或執行這個 workflow
+#   更新地圖：每兩個月自動執行（只有 main 分支有效），或 Actions → Map data → Run workflow（可只填幾個地區）
+#   map-data 固定是 prerelease，不會變成 latest（App 自動更新讀的是 latest，不能被蓋掉）
+name: Map data
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: '地區 id，用空格分開（空白 = 全部）'
+        required: false
+        type: string
+  schedule:
+    - cron: '23 19 4 */2 *'
+  push:
+    branches: [main]
+    paths:
+      - tool/map/regions.json
+      - tool/map/build_region.py
+      - .github/workflows/map-data.yml
+
+concurrency:
+  group: map-data
+  cancel-in-progress: false  # 新的一次等前一次做完，才知道還缺哪些地區
+
+env:
+  PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar
+  PLANETILER_SHA256: f310bd0413e2e4512b27f4046d418664e8e1d3bf31603c2a70e23de06c167e4d
+  WATER: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+
+jobs:
+  # 海岸線（約 900 MB）只下載一次，各地區共用
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      regions: ${{ steps.list.outputs.regions }}
+      month: ${{ steps.list.outputs.month }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: list
+        env:
+          # 推送時只做還沒有的地區；手動 / 定期執行才重做全部
+          REGIONS: ${{ github.event_name == 'push' && 'missing' || inputs.regions }}
+        run: |
+          echo "regions=$(python3 tool/map/build_region.py list $REGIONS)" >> "$GITHUB_OUTPUT"
+          echo "month=$(date -u +%Y%m)" >> "$GITHUB_OUTPUT"
+      - id: water
+        uses: actions/cache@v4
+        with:
+          path: data/water.zip
+          key: map-water-${{ steps.list.outputs.month }}
+      - if: steps.water.outputs.cache-hit != 'true'
+        run: mkdir -p data && curl -fsSL --retry 5 -o data/water.zip "$WATER"
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.regions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        region: ${{ fromJSON(needs.prepare.outputs.regions) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/water.zip
+          key: map-water-${{ needs.prepare.outputs.month }}
+      - name: 產生地圖檔
+        run: |
+          [ -f data/water.zip ] || { mkdir -p data; curl -fsSL --retry 5 -o data/water.zip "$WATER"; }
+          curl -fsSL --retry 5 -o planetiler.jar "$PLANETILER"
+          echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum -c
+          python3 tool/map/build_region.py build "${{ matrix.region }}" > build.log 2>&1 || { tail -n 60 build.log; exit 1; }
+          tail -n 45 build.log
+          grep RESULT build.log >> "$GITHUB_STEP_SUMMARY"
+      - name: 放到 Releases（map-data）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view map-data >/dev/null 2>&1 || gh release create map-data --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "離線地圖" \
+            --notes "opview 離線地圖用的資料，App 會自己下載，不需要手動安裝。地圖資料 © OpenStreetMap contributors（ODbL 1.0）。" || true
+          for i in 1 2 3; do gh release upload map-data out/*.pmtiles --clobber && exit 0; sleep 30; done; exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meta-${{ matrix.region }}
+          path: out/*.json
+          retention-days: 3
+
+  # 全部地區放好後才換 maps.json，再清掉沒用到的檔案；失敗的地區保留上一版
+  publish:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: meta-*
+          path: meta
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d meta ] || { echo "::error::沒有任何地區成功"; exit 1; }
+          gh release download map-data -p maps.json -O old.json || true
+          python3 tool/map/build_region.py catalog old.json meta | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release upload map-data maps.json --clobber
+          # 頁面上的中英文地區清單
+          python3 tool/map/build_region.py notes maps.json > notes.md
+          gh release edit map-data --title "離線地圖 / Offline maps" --notes-file notes.md --prerelease
+          gh release view map-data --json assets -q '.assets[].name' | while read -r f; do
+            [ "$f" = maps.json ] || grep -q "\"$f\"" maps.json || gh release delete-asset map-data "$f" --yes
+          done

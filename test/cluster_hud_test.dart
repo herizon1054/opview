@@ -111,15 +111,16 @@ void main() {
     expect(clusterGear('unknown'), '-');
   });
 
-  test('cycleLandscapeHud goes off → jimmy → style1 → style2 → style3 → off', () {
+  test('cycleLandscapeHud goes off → jimmy → style1 → style2 → style3 → split → off', () {
     final settings = ViewerSettings();
     expect(settings.landscapeHud, LandscapeHud.off);
     expect(settings.cycleLandscapeHud(), LandscapeHud.jimmy);
     expect(settings.cycleLandscapeHud(), LandscapeHud.style1);
     expect(settings.cycleLandscapeHud(), LandscapeHud.style2);
     expect(settings.cycleLandscapeHud(), LandscapeHud.style3);
+    expect(settings.cycleLandscapeHud(), LandscapeHud.split);
     expect(settings.cycleLandscapeHud(), LandscapeHud.off);
-    expect(LandscapeHud.values.map(landscapeHudLabel), ['關閉', '吉米', '樣式1', '樣式2', '樣式3']);
+    expect(LandscapeHud.values.map(landscapeHudLabel), ['關閉', '吉米', '樣式1', '樣式2', '樣式3', '混合']);
     settings.dispose();
   });
 

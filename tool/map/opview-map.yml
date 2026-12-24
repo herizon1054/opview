@@ -1,0 +1,298 @@
+# opview 離線地圖的圖資內容（planetiler custom schema）
+#   只留開車看得到的東西：道路、水域、綠地、建物、鐵路、地名、少量地標 → 檔案小、畫得快
+#   產生方式：.github/workflows/map-data.yml（GitHub Actions）
+schema_name: opview
+schema_description: opview offline driving map
+attribution: '&copy; OpenStreetMap contributors'
+args:
+  osm_local:
+    description: OSM extract (.osm.pbf)
+    default: data/region.osm.pbf
+  water_local:
+    description: osmdata.openstreetmap.de water-polygons-split-3857.zip
+    default: data/water.zip
+sources:
+  ocean:
+    type: shapefile
+    local_path: '${ args.water_local }'
+  osm:
+    type: osm
+    local_path: '${ args.osm_local }'
+definitions:
+  names:
+  - &name
+    key: name
+  - &name_en
+    key: name_en
+    tag_value: name:en
+layers:
+- id: water
+  features:
+  - source: ocean
+    geometry: polygon
+    min_zoom: 5
+    attributes:
+    - key: kind
+      value: ocean
+  - source: osm
+    geometry: polygon
+    min_zoom: 7
+    include_when:
+      natural: water
+      waterway: [riverbank, dock]
+      landuse: [reservoir, basin]
+    attributes:
+    - key: kind
+      value: water
+  tile_post_process:
+    merge_polygons:
+      min_area: 1
+- id: waterway
+  features:
+  - source: osm
+    geometry: line
+    min_zoom:
+      default_value: 13
+      overrides:
+        9:
+          waterway: river
+        12:
+          waterway: canal
+    include_when:
+      waterway: [river, canal, stream]
+    exclude_when:
+      tunnel: [yes, culvert]
+    attributes:
+    - key: kind
+      type: match_value
+  tile_post_process:
+    merge_line_strings:
+      min_length: 2
+      tolerance: 0.5
+      buffer: 4
+- id: green
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 8
+    include_when:
+      natural: [wood, scrub]
+      landuse: [forest, grass, recreation_ground, cemetery, village_green]
+      leisure: [park, garden, golf_course, nature_reserve]
+    exclude_when:
+      # 山區大面積保護區不當成公園
+      leisure: nature_reserve
+    attributes:
+    - key: kind
+      type: match_value
+  tile_post_process:
+    merge_polygons:
+      min_area: 4
+- id: building
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 14
+    include_when:
+      building: __any__
+    exclude_when:
+      building: [no, roof]
+  tile_post_process:
+    merge_polygons:
+      min_area: 4
+- id: rail
+  features:
+  - source: osm
+    geometry: line
+    min_zoom:
+      default_value: 11
+      overrides:
+        13:
+          railway: [subway, light_rail, tram, monorail]
+    include_when:
+      railway: [rail, narrow_gauge, subway, light_rail, tram, monorail]
+    exclude_when:
+      service: __any__
+    attributes:
+    - key: kind
+      type: match_value
+    - key: tunnel
+      value: 1
+      include_when:
+        tunnel: yes
+  tile_post_process:
+    merge_line_strings:
+      min_length: 1
+      tolerance: 0.3
+      buffer: 4
+- id: road
+  features:
+  - source: osm
+    geometry: line
+    min_size: 0
+    min_zoom:
+      default_value: 14
+      overrides:
+        6:
+          highway: [motorway, trunk]
+        8:
+          highway: primary
+        10:
+          highway: [secondary, motorway_link, trunk_link]
+        11:
+          highway: tertiary
+        12:
+          highway: [primary_link, secondary_link, tertiary_link]
+        13:
+          highway: [unclassified, residential, living_street]
+    include_when:
+      highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link,
+        secondary, secondary_link, tertiary, tertiary_link,
+        unclassified, residential, living_street, service, pedestrian, track]
+    exclude_when:
+      area: yes
+      service: [parking_aisle, drive-through, emergency_access]
+    attributes:
+    - key: kind
+      type: match_value
+    - <<: *name
+      min_zoom: 12
+    - <<: *name_en
+      min_zoom: 12
+    - key: ref
+      min_zoom: 9
+    - key: oneway
+      min_zoom: 14
+      value: 1
+      include_when:
+        oneway: [yes, '1', 'true']
+    - key: oneway
+      min_zoom: 14
+      value: -1
+      include_when:
+        oneway: ['-1', reverse]
+    - key: bridge
+      min_zoom: 12
+      value: 1
+      include_when:
+        bridge: [yes, viaduct]
+    - key: tunnel
+      min_zoom: 12
+      value: 1
+      include_when:
+        tunnel: yes
+  tile_post_process:
+    merge_line_strings:
+      min_length: 0
+      tolerance: 0.2
+      buffer: 6
+- id: place
+  features:
+  - source: osm
+    geometry: point
+    min_zoom:
+      default_value: 12
+      overrides:
+        6:
+          place: city
+        8:
+          place: county
+        9:
+          place: town
+        11:
+          place: [suburb, village]
+    include_when:
+      place: [city, county, town, suburb, village, quarter, neighbourhood, hamlet]
+    exclude_when:
+      name: ''
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+- id: poi
+  features:
+  # 優先顯示：加油站、超市、便利商店。沒有名稱也保留（App 顯示品牌或種類）
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      amenity: fuel
+      shop: [supermarket, convenience]
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+    - key: brand
+    - key: brand_en
+      tag_value: brand:en
+  # 醫院、警察局 / 派出所：沒有名稱也保留
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      amenity: [hospital, police]
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+  # 停車場：有名稱的，或沒名稱但收費 / 立體 / 地下的；不含私人、路邊停車格
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      __all__:
+      - amenity: parking
+      - __any__:
+        - name: __any__
+        - fee: yes
+        - parking: [multi-storey, underground]
+    exclude_when:
+      access: [private, no, residents, permit, employees]
+      parking: [street_side, lane, on_kerb, half_on_kerb]
+    attributes:
+    - key: kind
+      value: parking
+    - *name
+    - *name_en
+  # 大型公園、運動場館：依面積篩選
+  - source: osm
+    geometry: innermost_point
+    min_zoom: 14
+    include_when:
+      __all__:
+      - leisure: [park, sports_centre]
+      - name: __any__
+      - '${ feature.area("m2") >= 15000.0 }'
+    attributes:
+    - key: kind
+      tag_value: leisure
+    - *name
+    - *name_en
+  - source: osm
+    geometry: innermost_point
+    min_zoom:
+      default_value: 14
+      overrides:
+        13:
+          railway: station
+          highway: motorway_junction
+    include_when:
+      amenity: [charging_station, university, college, school, townhall, courthouse, library, theatre, arts_centre,
+        exhibition_centre, conference_centre, marketplace, bus_station, ferry_terminal]
+      leisure: stadium
+      aeroway: [aerodrome, terminal]
+      railway: station
+      highway: [motorway_junction, rest_area, services]
+      tourism: [attraction, museum, theme_park, zoo, aquarium]
+      shop: [mall, department_store]
+    exclude_when:
+      name: ''
+    attributes:
+    - key: kind
+      type: match_value
+    - *name
+    - *name_en
+    - key: ref

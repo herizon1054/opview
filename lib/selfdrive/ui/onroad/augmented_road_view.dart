@@ -23,6 +23,7 @@ import 'cluster_hud.dart';
 import 'assistant_overlay.dart';
 import 'package:opview/services/assistant/gemini_config.dart';
 import '../settings/viewer_settings_dialog.dart';
+import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:opview/services/float_window.dart';
 import 'package:opview/services/object_detection.dart';
@@ -38,6 +39,7 @@ import 'package:opview/selfdrive/ui/op_look.dart';
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
+import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/selfdrive/ui/onroad/debug_overlay.dart' show AccelTrendChart;
 import 'package:opview/selfdrive/ui/onroad/sp_onroad.dart';
 import 'package:opview/services/debug_link.dart';
@@ -372,6 +374,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   LandscapeHud _clusterStyle(bool portrait) {
     final s = widget.settings;
     if (portrait || widget.pip || s == null) return LandscapeHud.off;
+    if (s.landscapeHud == LandscapeHud.split && !OfflineMap.supported) return LandscapeHud.off;
     return s.landscapeHud;
   }
 
@@ -637,6 +640,9 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   Widget build(BuildContext context) {
     final portrait = _isPortrait(context);
     final showBar = _showRail && widget.showControls && !widget.pip;
+    // 混合樣式：左邊（行車畫面在上、儀表卡片在下）和直向的上半部相同，元件尺寸照直向
+    final split = _clusterStyle(portrait) == LandscapeHud.split;
+    final stacked = portrait || split;
     final videoStack = LayoutBuilder(builder: (context, constraints) {
         final screenW = constraints.maxWidth;
         final screenH = constraints.maxHeight;
@@ -645,7 +651,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         // 橫向 HUD（顯示設定 / 側欄「HUD」按鈕）：取代整個道路畫面堆疊
         final hudStyle = _clusterStyle(portrait);
         if (!widget.pip) _syncDetection(hudStyle);
-        if (hudStyle != LandscapeHud.off) return _clusterStack(hudStyle, screenW, screenH, scale);
+        if (hudStyle != LandscapeHud.off && !split) return _clusterStack(hudStyle, screenW, screenH, scale);
         // 啟用狀態外框（綠＝啟用、藍＝未啟用、灰＝介入）。儀表介面原本 3 × scale，手機上只有約 1 dp 看不出來，
         // 2026-11-14 改為固定 6 dp（不隨畫面縮放）；畫中畫維持 3 × scale，原版介面維持 uiBorderSize × scale。
         // HUD 層內縮同樣寬度（Padding），盲點光暈、路徑裁切區也跟著內縮，版面相對位置不變。
@@ -660,18 +666,18 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         final spDebug = portrait && !widget.pip && !_stale && (widget.settings?.debugMode ?? false);
         // 專業除錯模式改用 sunnypilot HUD 右上角的實驗模式鈕（SpHud），不顯示 opview 的實驗模式圖示
         final expShown = !widget.pip && !_stale && widget.uiState.e2eBadge && !spDebug;
-        final expSize = portrait ? 34.0 : (88 * scale).clamp(36.0, 56.0).toDouble();
+        final expSize = stacked ? 34.0 : (88 * scale).clamp(36.0, 56.0).toDouble();
         final bannerOn = widget.uiState.eventBanner.text.isNotEmpty;
-        final bannerBottom = portrait ? 8.0 + 16 * 2.2 : _landscapeBannerBottom;
+        final bannerBottom = stacked ? 8.0 + 16 * 2.2 : _landscapeBannerBottom;
         // 直向：與警示列（上緣 8、高 16 × 2.2）垂直置中
-        final expTop = portrait ? 8.0 + (16 * 2.2 - expSize) / 2 : _rightTop;
+        final expTop = stacked ? 8.0 + (16 * 2.2 - expSize) / 2 : _rightTop;
         // 直向符號亮著時，警示列右側讓出符號寬度 + 8 dp 間距
-        final marqueeInset = portrait && expShown && widget.uiState.modernOverlay ? expSize + 8 : 0.0;
+        final marqueeInset = stacked && expShown && widget.uiState.modernOverlay ? expSize + 8 : 0.0;
         // 右上角由上往下：全螢幕叫回按鈕（橫向全螢幕）→ 實驗模式圖示 → 車輛資訊框（詳細介面）→ 起步提醒圈，
         // 上方警示列出現時一起往下讓位（2026-11-13：原本資訊框與起步提醒圈都貼右上角 12 dp，會疊在一起）
         final rightBelow = expShown ? expTop + expSize + 8 : null;
         final detailed = widget.settings?.layout == ViewerLayout.detailed;
-        final detailsTop = max(rightBelow ?? (portrait ? 12.0 : _rightTop), bannerOn ? bannerBottom + 6 : 0.0);
+        final detailsTop = max(rightBelow ?? (stacked ? 12.0 : _rightTop), bannerOn ? bannerBottom + 6 : 0.0);
         final stopGoMinTop = detailed ? detailsTop + VehicleDetails.height + 8 : (rightBelow ?? 0.0);
 
         // recompute transform only when inputs change
@@ -743,7 +749,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                             builder: () => Stack(fit: StackFit.expand, children: [
                               // 直向（方案 B）：儀表卡片與兩側方向燈都在影像下方的 PortraitPanel
                               if (widget.uiState.modernOverlay) ...[
-                                if (!portrait) DashboardHud(state: widget.uiState, stale: _stale),
+                                if (!stacked) DashboardHud(state: widget.uiState, stale: _stale),
                               ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale),
                               if (widget.settings?.layout == ViewerLayout.detailed)
                                 VehicleDetails(state: widget.uiState, stale: _stale, top: detailsTop),
@@ -751,13 +757,13 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                           ),
                         ],
                         if (!widget.pip && _showDetails && widget.uiState.alertSize == 0) _details(),
-                        if (!widget.pip) _eventMarquee(scale, screenW, portrait, rightInset: marqueeInset),
+                        if (!widget.pip) _eventMarquee(scale, screenW, stacked, rightInset: marqueeInset),
                         // comma 事件（接管方向盤等 alert）：直向、橫向都貼在道路畫面底部。
                         // 直向影像只有約 244 dp 高，依短邊算的 scale 太小 → 改用寬度 / 1500（字約 16 sp），
                         // 且高度依字級決定（不用 stock 固定高度，避免蓋掉太多道路畫面）
                         if (!widget.pip) AlertRenderer(uiState: widget.uiState,
-                          scale: portrait ? max(scale, screenW / 1500) : scale,
-                          compact: widget.uiState.modernOverlay, fitHeight: portrait),
+                          scale: stacked ? max(scale, screenW / 1500) : scale,
+                          compact: widget.uiState.modernOverlay, fitHeight: stacked),
                         // 前車起步 / 綠燈起步 / 停等計時：直向、橫向都顯示在道路畫面右側（聲音另由 app.dart 播放）
                         if (!widget.pip && !_stale && (StopGoAlerts.instance.greenLightEnabled ||
                             StopGoAlerts.instance.leadDepartEnabled || StopGoAlerts.instance.standstillTimerEnabled))
@@ -814,15 +820,16 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
               // layer 3b: Gemini 語音助理（橫向）：REC 計時、處理狀態、全螢幕時的圓形麥克風鈕；
               // 直向的語音按鈕在下方 PortraitPanel，這裡不顯示
               if (!widget.pip) Padding(padding: EdgeInsets.all(borderSize),
-                child: AssistantOverlay(showMic: !_showRail && widget.showControls, portrait: portrait)),
+                child: AssistantOverlay(showMic: !_showRail && widget.showControls, portrait: stacked)),
 
               // layer 4: 退出全螢幕（永遠在最上層）
-              if (!widget.pip && !_showRail && widget.showControls)
+              if (!widget.pip && !_showRail && widget.showControls && !split) // 混合樣式：放整個畫面右下角
                 _exitFullscreenButton(),
             ],
           ),
         );
       });
+    if (split) return _splitView(videoStack, showBar);
     if (!portrait) {
       return Scaffold(
         backgroundColor: Colors.black,
@@ -851,7 +858,16 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           padding: EdgeInsets.only(bottom: showBar ? 0 : bottomInset),
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-            child: ThrottledHud(
+            child: _infoPanel(debugMode: debugMode, map: !widget.pip && OfflineMap.supported && (widget.settings?.mapEnabled ?? false)),
+          ),
+        )),
+        if (showBar) _bottomBar(),
+      ]))),
+    );
+  }
+
+  /// 影像下方的資訊區（直向、橫向混合樣式共用）：儀表卡片、語音按鈕、地圖 / 除錯區塊
+  Widget _infoPanel({required bool debugMode, required bool map}) => ThrottledHud(
               version: widget.uiState.version,
               every: widget.settings?.hudEvery ?? 4,
               invalidateKey: (_stale, widget.uiState.modernOverlay,
@@ -861,7 +877,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                 widget.uiState.leftBlinker, widget.uiState.rightBlinker,
                 debugMode,
                 widget.settings?.proDevice, widget.settings?.proDebugBlock,
-                widget.uiState.hideHudCard,
+                widget.uiState.hideHudCard, map,
                 // 語音助理按鈕出現 / 消失（按鈕內的狀態動畫自己更新）
                 GeminiConfig.instance.enabled),
               builder: () => PortraitPanel(state: widget.uiState, stale: _stale,
@@ -869,14 +885,49 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   debugMode: debugMode,
                   showDevice: widget.settings?.proDevice ?? true,
                   showDebugBlock: widget.settings?.proDebugBlock ?? true,
+                  mapSettings: map ? widget.settings : null,
                   voiceEnabled: GeminiConfig.instance.enabled),
-            ),
-          ),
-        )),
-        if (showBar) _bottomBar(),
-      ]))),
-    );
-  }
+            );
+
+  /// 橫向「混合」（2026-12-25）：左邊行車畫面（完整相機比例）＋儀表卡片，右邊離線地圖。
+  /// 左欄寬度：先留下儀表卡片（和語音按鈕）的高度，影像用剩下的高度，最寬 58%。
+  /// 地圖上的「⇄」可以左右交換（設定會記住）。
+  Widget _splitView(Widget videoStack, bool showBar) => Scaffold(
+    backgroundColor: OpStyle.isSimple ? (UiPalette.current.homeBg ?? Colors.black) : OpLook.of(UiPalette.current).bgTop,
+    body: _pageBackground(Stack(fit: StackFit.expand, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (showBar) _rail(),
+        Expanded(child: SafeArea(left: !showBar, child: LayoutBuilder(builder: (context, box) {
+          final aspect = _videoAspect();
+          final card = widget.uiState.modernOverlay && !widget.uiState.hideHudCard;
+          final voice = GeminiConfig.instance.enabled;
+          final needed = (card ? 100.0 : 0.0) + (voice ? VoiceAssistantButton.height + 20 : 0.0);
+          final leftW = max(120.0, min(box.maxWidth * .58, (box.maxHeight - needed) * aspect));
+          final videoH = min(box.maxHeight, leftW / aspect);
+          final panelH = min(needed, box.maxHeight - videoH);
+          final swapped = widget.settings!.splitSwapped;
+          // key：左右交換時保留影像與地圖，不重新建立
+          final video = SizedBox(key: const ValueKey('split-video'), width: leftW, child: Column(
+            mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(height: videoH, child: videoStack),
+              if (panelH > 0) SizedBox(height: panelH, child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+                child: _infoPanel(debugMode: false, map: false))),
+            ]));
+          final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            child: Stack(fit: StackFit.expand, children: [
+              OfflineMapView(settings: widget.settings!, classic: !widget.uiState.modernOverlay,
+                onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
+              // 放地圖右下角：不會蓋到行車畫面和方向燈
+              if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
+            ]))));
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: swapped ? [map, video] : [video, map]);
+        }))),
+      ]),
+    ])),
+  );
 
   /// 直向影像區比例 = 目前串流相機（road / wideRoad）的原始比例，
   /// 影像以 cover 填入時剛好不裁切，投影（路徑、前車框）與畫面一致

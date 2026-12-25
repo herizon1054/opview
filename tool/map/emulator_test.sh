@@ -29,6 +29,8 @@ sleep 6; adb emu geo fix 121.5172 25.0479
 sleep 14; shot 7_offline_real_gps
 wait_log "phase 6"; sleep 38; shot 8_split_day
 wait_log "phase 7"; sleep 38; shot 9_split_night
+wait_log "phase 8"; sleep 50; shot A_split_full
+wait_log "phase 9"; sleep 50; shot B_split_full_swapped
 adb shell dumpsys gfxinfo $PKG | grep -i "janky\|percentile" | head -8
 adb shell dumpsys meminfo $PKG | grep -i "TOTAL PSS\|Graphics\|Native Heap" | head -5
 echo "=== log"; adb logcat -d | grep -iE "flutter|opview-map|Mbgl|maplibre|AndroidRuntime|FATAL" | grep -v "SHOT" | tail -90

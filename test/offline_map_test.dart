@@ -425,6 +425,34 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('landscape split full screen: no gap at the notch, map controls stay clear of it', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.padding = const FakeViewPadding(left: 47, right: 47);
+      addTearDown(tester.view.reset);
+      final s = ViewerSettings()..landscapeHud = LandscapeHud.split;
+      final state = createMockUIState();
+      for (final swapped in [false, true]) {
+        s.splitSwapped = swapped;
+        await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: AugmentedRoadView(uiState: state, settings: s,
+            initialRailVisible: false, onExit: () {})));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(); await tester.pump();
+        final video = tester.getRect(find.byKey(const ValueKey('split-video'))), m = tester.getRect(find.byType(OfflineMapView));
+        final (l, r) = swapped ? (m, video) : (video, m);
+        expect(l.left, 0);
+        expect(r.right, 844);
+        expect(l.right, r.left); // 中間也沒有縫
+        for (final x in [video, m]) { expect((x.top, x.bottom), (0, 390)); }
+        final buttons = tester.getRect(find.byIcon(Icons.swap_horiz));
+        expect(buttons.right, lessThan(844 - 47));
+        expect(tester.getRect(find.text('© OpenStreetMap')).left, greaterThan(swapped ? 47 : m.left));
+        expect(tester.getRect(find.byIcon(Icons.fullscreen_exit)).right, lessThan(844 - 47));
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      }
+    });
+
     testWidgets('hidden in pro debug mode, in landscape and when there is no room', (tester) async {
       await open(tester, debug: true);
       expect(find.byType(OfflineMapView), findsNothing);

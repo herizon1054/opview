@@ -29,7 +29,12 @@ class OfflineMapView extends StatefulWidget {
   final bool classic;
   /// 橫向混合樣式：左右交換按鈕；null = 不顯示
   final VoidCallback? onSwap;
-  const OfflineMapView({super.key, required this.settings, this.classic = false, this.onSwap});
+  /// 地圖畫到螢幕邊緣時，按鈕和文字要避開的範圍（瀏海、系統列）
+  final EdgeInsets safe;
+  /// 貼齊螢幕邊緣（全螢幕）：不用圓角
+  final bool square;
+  const OfflineMapView({super.key, required this.settings, this.classic = false, this.onSwap,
+      this.safe = EdgeInsets.zero, this.square = false});
 
   static const double frameWidth = 2, radius = 14; // 圓角同儀表卡片、語音按鈕
 
@@ -317,13 +322,13 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     builder: (context, _) {
       final st = _data.state.value;
       return ClipRRect(
-        borderRadius: BorderRadius.circular(OfflineMapView.radius),
+        borderRadius: BorderRadius.circular(widget.square ? 0 : OfflineMapView.radius),
         child: Container(
           key: const ValueKey('map-frame'),
           color: _night ? const Color(0xFF10161D) : const Color(0xFFF3F1EC),
           // 外框畫在地圖上面（原生地圖會蓋住下層）
           foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(OfflineMapView.radius),
+            borderRadius: BorderRadius.circular(widget.square ? 0 : OfflineMapView.radius),
             border: Border.all(width: OfflineMapView.frameWidth,
                 color: OfflineMapView.frameColor(night: _night, classic: widget.classic)),
           ),
@@ -350,9 +355,9 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
             )),
           ),
         // OpenStreetMap 授權要求標示來源
-        Positioned(left: 8, bottom: 5, child: IgnorePointer(child: Text('© OpenStreetMap',
+        Positioned(left: 8 + widget.safe.left, bottom: 5 + widget.safe.bottom, child: IgnorePointer(child: Text('© OpenStreetMap',
             style: TextStyle(fontSize: 9.5, color: fg.withValues(alpha: .7))))),
-        Positioned(right: 8, top: 8, child: Column(children: [
+        Positioned(right: 8 + widget.safe.right, top: 8 + widget.safe.top, child: Column(children: [
           _button(_headingUp ? Icons.navigation : Icons.explore_outlined,
               _headingUp ? tr('車頭朝上', 'Heading up') : tr('北方朝上', 'North up'), () {
             widget.settings.setMapHeadingUp(!_headingUp);
@@ -368,7 +373,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
           ],
         ])),
         if (msg != null)
-          Positioned(left: 8, top: 8, right: 60, child: Align(alignment: Alignment.topLeft, child: _chip(msg))),
+          Positioned(left: 8 + widget.safe.left, top: 8 + widget.safe.top, right: 60 + widget.safe.right, child: Align(alignment: Alignment.topLeft, child: _chip(msg))),
       ]);
     });
   }
@@ -418,7 +423,7 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
         : tr('還沒有離線地圖', 'No offline map yet');
     final note = st.message ?? (r != null ? tr('${r.sizeText}，下載一次，之後不需要網路', '${r.sizeText}. Download once, no internet needed after that')
         : gps?.$1 ?? tr('選擇要下載的地區', 'Choose a region to download'));
-    return Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: FittedBox(fit: BoxFit.scaleDown,
+    return Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20) + widget.safe, child: FittedBox(fit: BoxFit.scaleDown,
       child: SizedBox(width: 300, child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: fg)),
         const SizedBox(height: 8),

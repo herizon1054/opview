@@ -4,8 +4,11 @@
 // all layout at 1080p reference, scaled by screenHeight/1080.
 // one widget, two draw sections: set speed box + current speed.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'dashboard_hud.dart' show BlinkerArrow;
 
 // -- constants (hud_renderer.py) --
 
@@ -37,7 +40,10 @@ class HudRenderer extends StatelessWidget {
   final UIState uiState;
   final double scale;
 
-  const HudRenderer({super.key, required this.uiState, required this.scale});
+  /// 車速左右顯示方向燈箭頭（橫向混合樣式；openpilot 原版沒有，2026-12-25 依使用者）
+  final bool blinkers;
+
+  const HudRenderer({super.key, required this.uiState, required this.scale, this.blinkers = false});
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +52,7 @@ class HudRenderer extends StatelessWidget {
         _headerGradient(),
         if (uiState.isCruiseAvailable) _setSpeedBox(),
         _currentSpeed(),
+        if (blinkers && (uiState.leftBlinker || uiState.rightBlinker)) _blinkers(),
       ],
     );
   }
@@ -121,6 +128,25 @@ class HudRenderer extends StatelessWidget {
       ),
     );
   }
+
+  /// 方向燈：和車速數字同高，緊貼數字兩側；畫面窄時縮小，不碰到左邊的 MAX 框
+  Widget _blinkers() => Positioned(
+    top: 0, left: 0, right: 0, height: _headerHeight * scale,
+    child: LayoutBuilder(builder: (context, box) {
+      final gap = (uiState.displaySpeed.round() >= 100 ? 175.0 : 125.0) * scale; // 畫面中央到箭頭
+      const boxRight = 60.0 + (172.0 + _setSpeedWidth) / 2; // MAX 框右緣
+      final size = math.max(24.0, math.min(130 * scale, box.maxWidth / 2 - gap - boxRight * scale - 6));
+      const numberCenter = (_headerHeight - _fontCurrentSpeed - _fontSpeedUnit * 1.2) / 2 + _fontCurrentSpeed / 2;
+      Widget arrow(bool left) => Positioned(
+        top: numberCenter * scale - size / 2,
+        left: left ? box.maxWidth / 2 - gap - size : box.maxWidth / 2 + gap,
+        child: BlinkerArrow(left: left, size: size));
+      return Stack(children: [
+        if (uiState.leftBlinker) arrow(true),
+        if (uiState.rightBlinker) arrow(false),
+      ]);
+    }),
+  );
 
   /// current speed: big bold number, centered
   Widget _currentSpeed() {

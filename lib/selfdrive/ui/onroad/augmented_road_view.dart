@@ -640,7 +640,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   Widget build(BuildContext context) {
     final portrait = _isPortrait(context);
     final showBar = _showRail && widget.showControls && !widget.pip;
-    // 混合樣式：左邊（行車畫面在上、儀表卡片在下）和直向的上半部相同，元件尺寸照直向
+    // 混合樣式：儀表卡片、麥克風鈕和一般橫向一樣疊在道路畫面裡；
+    // 畫面比較窄，警示列、comma 警示、實驗模式圖示的尺寸照直向（stacked）
     final split = _clusterStyle(portrait) == LandscapeHud.split;
     final stacked = portrait || split;
     final videoStack = LayoutBuilder(builder: (context, constraints) {
@@ -749,7 +750,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                             builder: () => Stack(fit: StackFit.expand, children: [
                               // 直向（方案 B）：儀表卡片與兩側方向燈都在影像下方的 PortraitPanel
                               if (widget.uiState.modernOverlay) ...[
-                                if (!stacked) DashboardHud(state: widget.uiState, stale: _stale),
+                                if (!portrait) DashboardHud(state: widget.uiState, stale: _stale),
                               ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale),
                               if (widget.settings?.layout == ViewerLayout.detailed)
                                 VehicleDetails(state: widget.uiState, stale: _stale, top: detailsTop),
@@ -820,7 +821,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
               // layer 3b: Gemini 語音助理（橫向）：REC 計時、處理狀態、全螢幕時的圓形麥克風鈕；
               // 直向的語音按鈕在下方 PortraitPanel，這裡不顯示
               if (!widget.pip) Padding(padding: EdgeInsets.all(borderSize),
-                child: AssistantOverlay(showMic: !_showRail && widget.showControls, portrait: stacked)),
+                child: AssistantOverlay(showMic: !_showRail && widget.showControls, portrait: portrait)),
 
               // layer 4: 退出全螢幕（永遠在最上層）
               if (!widget.pip && !_showRail && widget.showControls && !split) // 混合樣式：放整個畫面右下角
@@ -866,7 +867,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     );
   }
 
-  /// 影像下方的資訊區（直向、橫向混合樣式共用）：儀表卡片、語音按鈕、地圖 / 除錯區塊
+  /// 直向影像下方的資訊區：儀表卡片、語音按鈕、地圖 / 除錯區塊
   Widget _infoPanel({required bool debugMode, required bool map}) => ThrottledHud(
               version: widget.uiState.version,
               every: widget.settings?.hudEvery ?? 4,
@@ -889,8 +890,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   voiceEnabled: GeminiConfig.instance.enabled),
             );
 
-  /// 橫向「混合」（2026-12-25）：左邊行車畫面（完整相機比例）＋儀表卡片，右邊離線地圖。
-  /// 左欄寬度：先留下儀表卡片（和語音按鈕）的高度，影像用剩下的高度，最寬 58%。
+  /// 橫向「混合」（2026-12-25）：左邊行車畫面、右邊離線地圖。儀表卡片疊在道路畫面裡（DashboardHud，同一般橫向）。
+  /// 行車畫面最寬 58%、盡量用滿高度；左右最多裁掉 25%（平板這類偏方的螢幕則上下留空）。
   /// 地圖上的「⇄」可以左右交換（設定會記住）。
   Widget _splitView(Widget videoStack, bool showBar) => Scaffold(
     backgroundColor: OpStyle.isSimple ? (UiPalette.current.homeBg ?? Colors.black) : OpLook.of(UiPalette.current).bgTop,
@@ -899,27 +900,18 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         if (showBar) _rail(),
         Expanded(child: SafeArea(left: !showBar, child: LayoutBuilder(builder: (context, box) {
           final aspect = _videoAspect();
-          final card = widget.uiState.modernOverlay && !widget.uiState.hideHudCard;
-          final voice = GeminiConfig.instance.enabled;
-          final needed = (card ? 100.0 : 0.0) + (voice ? VoiceAssistantButton.height + 20 : 0.0);
-          final leftW = max(120.0, min(box.maxWidth * .58, (box.maxHeight - needed) * aspect));
-          final videoH = min(box.maxHeight, leftW / aspect);
-          final panelH = min(needed, box.maxHeight - videoH);
+          final videoW = max(120.0, min(box.maxWidth * .58, box.maxHeight * aspect));
+          final videoH = min(box.maxHeight, videoW / (aspect * .75));
           final swapped = widget.settings!.splitSwapped;
           // key：左右交換時保留影像與地圖，不重新建立
-          final video = SizedBox(key: const ValueKey('split-video'), width: leftW, child: Column(
-            mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(height: videoH, child: videoStack),
-              if (panelH > 0) SizedBox(height: panelH, child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-                child: _infoPanel(debugMode: false, map: false))),
-            ]));
+          final video = SizedBox(key: const ValueKey('split-video'), width: videoW,
+            child: Center(child: SizedBox(width: videoW, height: videoH, child: videoStack)));
           final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
             child: Stack(fit: StackFit.expand, children: [
               OfflineMapView(settings: widget.settings!, classic: !widget.uiState.modernOverlay,
                 onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
-              // 放地圖右下角：不會蓋到行車畫面和方向燈
+              // 放地圖右下角：不會蓋到行車畫面
               if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
             ]))));
           return Row(crossAxisAlignment: CrossAxisAlignment.stretch,

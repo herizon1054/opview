@@ -898,7 +898,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     body: _pageBackground(Stack(fit: StackFit.expand, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (showBar) _rail(),
-        Expanded(child: SafeArea(left: !showBar, child: LayoutBuilder(builder: (context, box) {
+        // 不加 SafeArea：和一般橫向一樣畫到螢幕邊緣（瀏海旁不留縫），只有地圖上的按鈕、文字避開
+        Expanded(child: LayoutBuilder(builder: (context, box) {
           final aspect = _videoAspect();
           final videoW = max(120.0, min(box.maxWidth * .58, box.maxHeight * aspect));
           final videoH = min(box.maxHeight, videoW / (aspect * .75));
@@ -906,17 +907,23 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           // key：左右交換時保留影像與地圖，不重新建立
           final video = SizedBox(key: const ValueKey('split-video'), width: videoW,
             child: Center(child: SizedBox(width: videoW, height: videoH, child: videoStack)));
-          final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+          // 有側欄：地圖四周留 8；全螢幕：貼齊邊緣
+          final margin = showBar ? 8.0 : 0.0;
+          final safe = MediaQuery.paddingOf(context);
+          double inset(double v) => max(0.0, v - margin);
+          final mapSafe = EdgeInsets.fromLTRB(swapped && !showBar ? inset(safe.left) : 0, inset(safe.top),
+              swapped ? 0 : inset(safe.right), inset(safe.bottom));
+          final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: EdgeInsets.all(margin), child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling, padding: mapSafe),
             child: Stack(fit: StackFit.expand, children: [
-              OfflineMapView(settings: widget.settings!, classic: true,
+              OfflineMapView(settings: widget.settings!, classic: true, safe: mapSafe, square: !showBar,
                 onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
               // 放地圖右下角：不會蓋到行車畫面
               if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
             ]))));
           return Row(crossAxisAlignment: CrossAxisAlignment.stretch,
             children: swapped ? [map, video] : [video, map]);
-        }))),
+        })),
       ]),
     ])),
   );

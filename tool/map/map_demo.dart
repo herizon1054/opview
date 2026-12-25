@@ -61,7 +61,7 @@ Future<void> main() async {
     OfflineMapView.debugPositions = switch (p) {
       0 || 1 || 4 => _drive(24.1640, 120.6415, 122, 13),
       6 => _drive(24.1640, 120.6415, 30, 13, turn: 12),
-      7 => _drive(24.1640, 120.6415, 122, 13, turn: 15),
+      7 || 8 || 9 => _drive(24.1640, 120.6415, 122, 13, turn: 15),
       2 => _drive(22.3010, 114.1720, 5, 12),
       5 => _drive(35.6812, 139.7671, 0, 12),
       _ => null,
@@ -70,7 +70,7 @@ Future<void> main() async {
     // 6、7：橫向混合（白天儀表、夜間原版）
     if (p >= 6) SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft]);
     settings.setLandscapeHud(p >= 6 ? LandscapeHud.split : LandscapeHud.off);
-    settings.setSplitSwapped(p == 7);
+    settings.setSplitSwapped(p == 7 || p == 9);
     final classic = p == 5 || p == 4 || p == 7;
     settings.setLayout(classic ? ViewerLayout.classic : p == 0 ? ViewerLayout.detailed : ViewerLayout.dashboard);
     settings.setPalette(switch (p) { 2 => 'candy', 0 => 'gold', 3 => 'black', _ => 'teal' });
@@ -91,7 +91,8 @@ Future<void> main() async {
   go(had ? 0 : 1);
   runApp(ValueListenableBuilder(valueListenable: phase, builder: (_, p, __) => MaterialApp(
     debugShowCheckedModeBanner: false, theme: ThemeData.dark(),
-    home: AugmentedRoadView(key: ValueKey(p), uiState: state, settings: settings, onExit: () {}))));
+    home: AugmentedRoadView(key: ValueKey(p), uiState: state, settings: settings,
+        initialRailVisible: p < 8, onExit: () {}))));
   debugPrint('MAPDEMO start installed=${m.state.value.installed.map((r) => r.id)}');
   if (!had) {
     await wait(30); // 地區清單由畫面自己取得，先截「建議下載」
@@ -111,5 +112,9 @@ Future<void> main() async {
     go(6);
     await wait(50);
     go(7);
+    await wait(45);
+    go(8);
+    await wait(40);
+    go(9);
   }
 }

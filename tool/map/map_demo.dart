@@ -11,6 +11,7 @@ import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../test/golden/mock_ui_state.dart';
 
@@ -88,13 +89,22 @@ Future<void> main() async {
   }
   Future<void> wait(int s) => Future<void>.delayed(Duration(seconds: s));
 
-  go(had ? 0 : 1);
+  // 第三次開：直接進橫向混合全螢幕（和連續切換畫面後的結果對照）
+  final prefs = await SharedPreferences.getInstance();
+  final run = (prefs.getInt('demo_run') ?? 0) + 1;
+  await prefs.setInt('demo_run', run);
+  final third = run >= 3;
+
+  go(third ? 8 : had ? 0 : 1);
   runApp(ValueListenableBuilder(valueListenable: phase, builder: (_, p, __) => MaterialApp(
     debugShowCheckedModeBanner: false, theme: ThemeData.dark(),
     home: AugmentedRoadView(key: ValueKey(p), uiState: state, settings: settings,
         initialRailVisible: p < 8, onExit: () {}))));
   debugPrint('MAPDEMO start installed=${m.state.value.installed.map((r) => r.id)}');
-  if (!had) {
+  if (third) {
+    await wait(70);
+    go(9);
+  } else if (!had) {
     await wait(30); // 地區清單由畫面自己取得，先截「建議下載」
     debugPrint('MAPDEMO catalog ${m.state.value.catalog.map((r) => '${r.id}:${r.sizeText}')}');
     await get('taiwan');

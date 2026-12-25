@@ -1,4 +1,4 @@
-// 離線地圖的模擬器測試流程（只給 .github/workflows/map-emulator.yml 用，不會包進正式 APK）
+// 離線地圖、橫向混合樣式的模擬器測試流程（只給 .github/workflows/map-emulator.yml 用，不會包進正式 APK）
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:async';
 import 'dart:math' as math;
@@ -44,6 +44,13 @@ Future<void> main() async {
   await OfflineMap.instance.load();
   final had = OfflineMap.instance.state.value.ready;
   final state = createMockUIState()..modernOverlay = true;
+
+  // 模擬持續收到行車資料，車速、MAX 才會顯示
+  Timer.periodic(const Duration(milliseconds: 500), (_) {
+    state.lastModelAt = DateTime.now();
+    // ignore: invalid_use_of_protected_member
+    state.notifyListeners();
+  });
 
   final phase = ValueNotifier(0);
   void go(int p) {

@@ -12,7 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
-import 'package:opview/selfdrive/ui/onroad/dashboard_hud.dart' show DashboardCard, DashboardHud;
+import 'package:opview/selfdrive/ui/onroad/dashboard_hud.dart' show DashboardCard;
+import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart';
 import 'package:opview/selfdrive/ui/settings/viewer_settings_dialog.dart';
@@ -376,15 +377,13 @@ void main() {
           expect(r.left, greaterThan(size.width * .4));
           expect(r.right, greaterThan(size.width - 12));
           expect(r.width, greaterThan(200), reason: '$size');
-          expect(find.byType(DashboardCard), modern ? findsOneWidget : findsNothing, reason: '$size');
-          if (modern) {
-            // 儀表卡片疊在道路畫面裡（同一般橫向），不在影像下方
-            final road = tester.getRect(find.descendant(of: find.byKey(const ValueKey('split-video')), matching: find.byType(DashboardHud)));
-            final card = tester.getRect(find.byType(DashboardCard));
-            expect(road.contains(card.topLeft) && road.contains(card.bottomRight - const Offset(1, 1)), isTrue, reason: '$size');
-            expect(card.right, lessThan(r.left));
-            expect(card.width, greaterThan(200), reason: '$size'); // 車速要看得清楚
-          }
+          // 一律原版介面：車速在道路畫面裡，沒有儀表卡片
+          expect(find.byType(DashboardCard), findsNothing, reason: '$size');
+          final road = tester.getRect(find.byKey(const ValueKey('split-video')));
+          expect(road.right, lessThan(r.left));
+          final hud = find.descendant(of: find.byType(HudRenderer), matching: find.text('65'));
+          expect(hud, findsOneWidget, reason: '$size');
+          expect(road.contains(tester.getCenter(hud)), isTrue);
         }
         await close(tester);
       }
@@ -395,7 +394,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.swap_horiz)); await tester.pump();
       expect(s.splitSwapped, isTrue);
       expect(tester.state(find.byType(OfflineMapView)), same(mapState)); // 地圖沒有重新建立
-      expect(tester.getRect(find.byType(OfflineMapView)).right, lessThan(tester.getRect(find.byType(DashboardCard)).left));
+      expect(tester.getRect(find.byType(OfflineMapView)).right, lessThan(tester.getRect(find.byKey(const ValueKey('split-video'))).left + 1));
       expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(Icons.swap_horiz)); await tester.pump();
       expect(s.splitSwapped, isFalse);

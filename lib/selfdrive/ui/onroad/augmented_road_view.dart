@@ -580,8 +580,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   // 原版介面放在 header（車速 / MAX 框）下方。
   // events.py 的 alert 不在這裡，維持 stock AlertRenderer（small / mid 底部橫幅、full 全螢幕）。
   /// [rightInset]：右側讓位寬度（直向右上角實驗模式符號亮著時，警示列畫到符號左邊就停，不覆蓋符號；2026-12-18）
-  Widget _eventMarquee(double scale, double screenW, bool portrait, {double rightInset = 0}) {
-    final modern = widget.uiState.modernOverlay;
+  Widget _eventMarquee(double scale, double screenW, bool portrait, {required bool modern, double rightInset = 0}) {
     final banner = widget.uiState.eventBanner;
     if (banner.text.isEmpty) return const SizedBox.shrink();
     // 橫向：v20 字級 ×1.3（約 22.4），最寬畫面 70%（上限 560dp）；直向影像只有約 244 dp 高，字級 16、最寬扣左右邊距
@@ -640,10 +639,11 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   Widget build(BuildContext context) {
     final portrait = _isPortrait(context);
     final showBar = _showRail && widget.showControls && !widget.pip;
-    // 混合樣式：儀表卡片、麥克風鈕和一般橫向一樣疊在道路畫面裡；
+    // 混合樣式：不論「介面樣式」選哪個，道路畫面一律用原版介面（MAX、車速直接畫在畫面裡，沒有儀表卡片，2026-12-25 依使用者）；
     // 畫面比較窄，警示列、comma 警示、實驗模式圖示的尺寸照直向（stacked）
     final split = _clusterStyle(portrait) == LandscapeHud.split;
     final stacked = portrait || split;
+    final modern = widget.uiState.modernOverlay && !split;
     final videoStack = LayoutBuilder(builder: (context, constraints) {
         final screenW = constraints.maxWidth;
         final screenH = constraints.maxHeight;
@@ -656,7 +656,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         // 啟用狀態外框（綠＝啟用、藍＝未啟用、灰＝介入）。儀表介面原本 3 × scale，手機上只有約 1 dp 看不出來，
         // 2026-11-14 改為固定 6 dp（不隨畫面縮放）；畫中畫維持 3 × scale，原版介面維持 uiBorderSize × scale。
         // HUD 層內縮同樣寬度（Padding），盲點光暈、路徑裁切區也跟著內縮，版面相對位置不變。
-        final borderSize = widget.pip ? 3 * scale : widget.uiState.modernOverlay ? modernBorderSize : uiBorderSize * scale;
+        final borderSize = widget.pip ? 3 * scale : modern ? modernBorderSize : uiBorderSize * scale;
         // 實驗模式圖示（直向、橫向唯一的實驗模式標示，openpilot HUD 圖案）：直向 34 dp，橫向依短邊縮放（36~56 dp）。
         //   comma 回報實驗模式（selfdriveState.experimentalMode）時出現（UIState.e2eBadge）。
         //   直向：道路畫面右上角（2026-12-18 由左側中上移來），和上方跑馬燈警示列同一列（垂直置中對齊），
@@ -673,7 +673,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         // 直向：與警示列（上緣 8、高 16 × 2.2）垂直置中
         final expTop = stacked ? 8.0 + (16 * 2.2 - expSize) / 2 : _rightTop;
         // 直向符號亮著時，警示列右側讓出符號寬度 + 8 dp 間距
-        final marqueeInset = stacked && expShown && widget.uiState.modernOverlay ? expSize + 8 : 0.0;
+        final marqueeInset = stacked && expShown && modern ? expSize + 8 : 0.0;
         // 右上角由上往下：全螢幕叫回按鈕（橫向全螢幕）→ 實驗模式圖示 → 車輛資訊框（詳細介面）→ 起步提醒圈，
         // 上方警示列出現時一起往下讓位（2026-11-13：原本資訊框與起步提醒圈都貼右上角 12 dp，會疊在一起）
         final rightBelow = expShown ? expTop + expSize + 8 : null;
@@ -742,15 +742,15 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                             version: widget.uiState.version,
                             every: widget.settings?.hudEvery ?? 4,
                             invalidateKey: (screenW, screenH, _stale,
-                              widget.uiState.modernOverlay, widget.uiState.status,
+                              modern, widget.uiState.status,
                               widget.uiState.e2eBadge, widget.uiState.alertSize,
                               widget.uiState.leadDistance != null, widget.settings?.layout,
                               widget.uiState.leftBlinker, widget.uiState.rightBlinker,
                               widget.uiState.gearShifter, widget.uiState.hideHudCard),
                             builder: () => Stack(fit: StackFit.expand, children: [
                               // 直向（方案 B）：儀表卡片與兩側方向燈都在影像下方的 PortraitPanel
-                              if (widget.uiState.modernOverlay) ...[
-                                if (!portrait) DashboardHud(state: widget.uiState, stale: _stale, narrow: split),
+                              if (modern) ...[
+                                if (!stacked) DashboardHud(state: widget.uiState, stale: _stale),
                               ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale),
                               if (widget.settings?.layout == ViewerLayout.detailed)
                                 VehicleDetails(state: widget.uiState, stale: _stale, top: detailsTop),
@@ -758,13 +758,13 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                           ),
                         ],
                         if (!widget.pip && _showDetails && widget.uiState.alertSize == 0) _details(),
-                        if (!widget.pip) _eventMarquee(scale, screenW, stacked, rightInset: marqueeInset),
+                        if (!widget.pip) _eventMarquee(scale, screenW, stacked, modern: modern, rightInset: marqueeInset),
                         // comma 事件（接管方向盤等 alert）：直向、橫向都貼在道路畫面底部。
                         // 直向影像只有約 244 dp 高，依短邊算的 scale 太小 → 改用寬度 / 1500（字約 16 sp），
                         // 且高度依字級決定（不用 stock 固定高度，避免蓋掉太多道路畫面）
                         if (!widget.pip) AlertRenderer(uiState: widget.uiState,
                           scale: stacked ? max(scale, screenW / 1500) : scale,
-                          compact: widget.uiState.modernOverlay, fitHeight: stacked),
+                          compact: modern, fitHeight: stacked),
                         // 前車起步 / 綠燈起步 / 停等計時：直向、橫向都顯示在道路畫面右側（聲音另由 app.dart 播放）
                         if (!widget.pip && !_stale && (StopGoAlerts.instance.greenLightEnabled ||
                             StopGoAlerts.instance.leadDepartEnabled || StopGoAlerts.instance.standstillTimerEnabled))
@@ -890,7 +890,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   voiceEnabled: GeminiConfig.instance.enabled),
             );
 
-  /// 橫向「混合」（2026-12-25）：左邊行車畫面、右邊離線地圖。儀表卡片疊在道路畫面裡（DashboardHud，同一般橫向）。
+  /// 橫向「混合」（2026-12-25）：左邊行車畫面、右邊離線地圖。道路畫面用原版介面（車速、MAX 在畫面裡）。
   /// 行車畫面最寬 58%、盡量用滿高度；左右最多裁掉 25%（平板這類偏方的螢幕則上下留空）。
   /// 地圖上的「⇄」可以左右交換（設定會記住）。
   Widget _splitView(Widget videoStack, bool showBar) => Scaffold(
@@ -909,7 +909,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: const EdgeInsets.all(8), child: MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
             child: Stack(fit: StackFit.expand, children: [
-              OfflineMapView(settings: widget.settings!, classic: !widget.uiState.modernOverlay,
+              OfflineMapView(settings: widget.settings!, classic: true,
                 onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
               // 放地圖右下角：不會蓋到行車畫面
               if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),

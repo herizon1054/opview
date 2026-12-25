@@ -45,6 +45,13 @@ Future<void> main() async {
   final had = OfflineMap.instance.state.value.ready;
   final state = createMockUIState()..modernOverlay = true;
 
+  // 模擬持續收到行車資料，車速、MAX 才會顯示
+  Timer.periodic(const Duration(milliseconds: 500), (_) {
+    state.lastModelAt = DateTime.now();
+    // ignore: invalid_use_of_protected_member
+    state.notifyListeners();
+  });
+
   final phase = ValueNotifier(0);
   void go(int p) {
     // 第一次開：1 台中白天（建議下載）、2 香港夜晚、5 東京（沒下載 → 提示）

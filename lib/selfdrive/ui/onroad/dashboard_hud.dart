@@ -26,7 +26,6 @@ Color gearColor(String letter) => switch (letter) {
 //   底邊距 = 畫面高 3.9%；水平置中。方向燈箭頭 ≈ 卡片高 0.34，距卡片外緣約 3% 卡片寬。
 //   （opview 刻意差異：底邊距改 2%、箭頭放大一倍為 0.68，見下方常數）
 const _cardWidthOfW = .412, _cardWidthOfH = .719;
-const _cardWidthOfWNarrow = .64;
 const _cardAspect = .3375;
 const _cardBottomOfH = .02;
 // 直向：卡片放寬到畫面寬 66%（橫向比例在窄螢幕只剩約 160dp），兩側仍留方向燈空間
@@ -44,9 +43,7 @@ BoxDecoration opviewPanel({double radius = 14, Color? border}) => BoxDecoration(
 class DashboardHud extends StatelessWidget {
   final UIState state;
   final bool stale;
-  /// 橫向混合樣式：道路畫面較窄，卡片佔的寬度比例加大，實際大小和一般橫向相近
-  final bool narrow;
-  const DashboardHud({super.key, required this.state, this.stale = false, this.narrow = false});
+  const DashboardHud({super.key, required this.state, this.stale = false});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -54,7 +51,7 @@ class DashboardHud extends StatelessWidget {
     final portrait = box.maxHeight > box.maxWidth;
     final width = portrait
         ? box.maxWidth * _cardWidthOfWPortrait
-        : math.min(box.maxWidth * (narrow ? _cardWidthOfWNarrow : _cardWidthOfW), box.maxHeight * _cardWidthOfH);
+        : math.min(box.maxWidth * _cardWidthOfW, box.maxHeight * _cardWidthOfH);
     final cardH = width * _cardAspect;
     final bottom = box.maxHeight * _cardBottomOfH;
     final cardLeft = (box.maxWidth - width) / 2;

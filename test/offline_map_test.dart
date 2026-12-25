@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
-import 'package:opview/selfdrive/ui/onroad/dashboard_hud.dart' show DashboardCard;
+import 'package:opview/selfdrive/ui/onroad/dashboard_hud.dart' show BlinkerArrow, DashboardCard;
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart';
@@ -384,6 +384,20 @@ void main() {
           final hud = find.descendant(of: find.byType(HudRenderer), matching: find.text('65'));
           expect(hud, findsOneWidget, reason: '$size');
           expect(road.contains(tester.getCenter(hud)), isTrue);
+          // 方向燈：車速左右、同高，不碰到數字和 MAX 框
+          expect(find.byType(BlinkerArrow), findsNothing);
+          state..leftBlinker = true..rightBlinker = true;
+          await pumpAt(size, s, state);
+          final arrows = [for (final e in find.byType(BlinkerArrow).evaluate()) tester.getRect(find.byWidget(e.widget))]
+            ..sort((a, b) => a.left.compareTo(b.left));
+          final num = tester.getRect(hud);
+          expect(arrows, hasLength(2));
+          expect(arrows[0].left, greaterThan(tester.getRect(find.text('MAX')).right), reason: '$size');
+          expect((arrows[0].center.dy - num.center.dy).abs(), lessThan(3));
+          expect(arrows[0].center.dx, lessThan(num.center.dx));
+          expect(arrows[1].center.dx, greaterThan(num.center.dx));
+          expect(tester.takeException(), isNull, reason: '$size');
+          state..leftBlinker = false..rightBlinker = false;
         }
         await close(tester);
       }

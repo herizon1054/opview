@@ -9,6 +9,7 @@ on:
       - .github/workflows/map-emulator.yml
       - tool/map/map_demo.dart
       - lib/selfdrive/ui/onroad/dashboard_hud.dart
+      - lib/selfdrive/ui/onroad/hud_renderer.dart
       - lib/selfdrive/ui/onroad/augmented_road_view.dart
       - assets/map/**
       - lib/selfdrive/ui/onroad/offline_map_view.dart

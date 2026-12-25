@@ -75,6 +75,8 @@ Future<void> main() async {
     settings.setLayout(classic ? ViewerLayout.classic : p == 0 ? ViewerLayout.detailed : ViewerLayout.dashboard);
     settings.setPalette(switch (p) { 2 => 'candy', 0 => 'gold', 3 => 'black', _ => 'teal' });
     state.modernOverlay = !classic;
+    state.leftBlinker = p >= 6;
+    state.rightBlinker = p >= 6;
     phase.value = p;
     debugPrint('MAPDEMO phase $p');
   }

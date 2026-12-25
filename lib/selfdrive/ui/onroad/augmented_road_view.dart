@@ -751,7 +751,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                               // 直向（方案 B）：儀表卡片與兩側方向燈都在影像下方的 PortraitPanel
                               if (modern) ...[
                                 if (!stacked) DashboardHud(state: widget.uiState, stale: _stale),
-                              ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale),
+                              ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale, blinkers: split),
                               if (widget.settings?.layout == ViewerLayout.detailed)
                                 VehicleDetails(state: widget.uiState, stale: _stale, top: detailsTop),
                             ]),

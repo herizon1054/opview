@@ -750,7 +750,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                             builder: () => Stack(fit: StackFit.expand, children: [
                               // 直向（方案 B）：儀表卡片與兩側方向燈都在影像下方的 PortraitPanel
                               if (widget.uiState.modernOverlay) ...[
-                                if (!portrait) DashboardHud(state: widget.uiState, stale: _stale),
+                                if (!portrait) DashboardHud(state: widget.uiState, stale: _stale, narrow: split),
                               ] else if (!_stale && !spDebug) HudRenderer(uiState: widget.uiState, scale: scale),
                               if (widget.settings?.layout == ViewerLayout.detailed)
                                 VehicleDetails(state: widget.uiState, stale: _stale, top: detailsTop),

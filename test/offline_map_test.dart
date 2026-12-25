@@ -383,6 +383,7 @@ void main() {
             final card = tester.getRect(find.byType(DashboardCard));
             expect(road.contains(card.topLeft) && road.contains(card.bottomRight - const Offset(1, 1)), isTrue, reason: '$size');
             expect(card.right, lessThan(r.left));
+            expect(card.width, greaterThan(200), reason: '$size'); // 車速要看得清楚
           }
         }
         await close(tester);

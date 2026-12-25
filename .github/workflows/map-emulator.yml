@@ -8,6 +8,8 @@ on:
     paths:
       - .github/workflows/map-emulator.yml
       - tool/map/map_demo.dart
+      - lib/selfdrive/ui/onroad/dashboard_hud.dart
+      - lib/selfdrive/ui/onroad/augmented_road_view.dart
       - assets/map/**
       - lib/selfdrive/ui/onroad/offline_map_view.dart
       - lib/services/offline_map.dart

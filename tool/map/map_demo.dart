@@ -11,7 +11,6 @@ import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/offline_map_view.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../test/golden/mock_ui_state.dart';
 
@@ -68,7 +67,7 @@ Future<void> main() async {
       _ => null,
     };
     // 各版面、配色的外框：1 青綠儀表、2 糖果色、5 原版白天、0 香檳金詳細、4 原版夜間、3 簡約黑
-    // 6、7：橫向混合（白天儀表、夜間原版）
+    // 6、7：橫向混合（白天、夜間左右交換）；8、9：全螢幕
     if (p >= 6) SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft]);
     settings.setLandscapeHud(p >= 6 ? LandscapeHud.split : LandscapeHud.off);
     settings.setSplitSwapped(p == 7 || p == 9);
@@ -89,22 +88,13 @@ Future<void> main() async {
   }
   Future<void> wait(int s) => Future<void>.delayed(Duration(seconds: s));
 
-  // 第三次開：直接進橫向混合全螢幕（和連續切換畫面後的結果對照）
-  final prefs = await SharedPreferences.getInstance();
-  final run = (prefs.getInt('demo_run') ?? 0) + 1;
-  await prefs.setInt('demo_run', run);
-  final third = run >= 3;
-
-  go(third ? 8 : had ? 0 : 1);
+  go(had ? 0 : 1);
   runApp(ValueListenableBuilder(valueListenable: phase, builder: (_, p, __) => MaterialApp(
     debugShowCheckedModeBanner: false, theme: ThemeData.dark(),
     home: AugmentedRoadView(key: ValueKey(p), uiState: state, settings: settings,
         initialRailVisible: p < 8, onExit: () {}))));
   debugPrint('MAPDEMO start installed=${m.state.value.installed.map((r) => r.id)}');
-  if (third) {
-    await wait(70);
-    go(9);
-  } else if (!had) {
+  if (!had) {
     await wait(30); // 地區清單由畫面自己取得，先截「建議下載」
     debugPrint('MAPDEMO catalog ${m.state.value.catalog.map((r) => '${r.id}:${r.sizeText}')}');
     await get('taiwan');
@@ -124,7 +114,7 @@ Future<void> main() async {
     go(7);
     await wait(45);
     go(8);
-    await wait(40);
+    await wait(65);
     go(9);
   }
 }

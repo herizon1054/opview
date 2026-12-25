@@ -522,6 +522,17 @@ void main() {
           home: ViewerSettingsDialog(settings: s, initialPage: SettingsPage.display)));
       await tester.pump();
       expect(find.text('地圖地區'), findsNothing);
+      // 地圖位置：只有橫向 HUD 選「混合」時出現
+      expect(find.text('地圖位置'), findsNothing);
+      s.setLandscapeHud(LandscapeHud.split);
+      await tester.pump();
+      expect(find.text('地圖位置'), findsOneWidget);
+      expect(find.text('右邊'), findsOneWidget);
+      s.setSplitSwapped(true);
+      await tester.pump();
+      expect(find.text('左邊'), findsOneWidget);
+      s.setLandscapeHud(LandscapeHud.off);
+      await tester.pump();
       await tester.tap(find.text('下方顯示地圖'));
       await tester.pump();
       expect(s.mapEnabled, isTrue);

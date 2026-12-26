@@ -55,13 +55,13 @@ class MapFollow {
   }
 }
 
-/// 走過的路線（地圖上的淺灰線）。只放在記憶體：App 重開就消失，直向 / 橫向切換時保留。
+/// 走過的路線（地圖上的淺灰線）。點由 RoadSnap（map_roads.dart）對到道路上。只放在記憶體：App 重開就消失，直向 / 橫向切換時保留。
 ///   直線合併成一段、轉彎才加點，長途也不會變慢；GPS 中斷後離太遠就另起一段，不畫直線穿過去。
 class MapTrail {
   static const minStep = 5.0; // 公尺：停等時的飄移不記
   static const maxGap = 300.0; // 公尺：超過就另起一段
   static const maxStraight = 150.0;
-  static const maxTurn = 3.0; // 度
+  static const maxTurn = .2; // 度：很小，合併後的線才不會在緩彎切到路外
   /// 每滿這麼多點就固定下來（之後每秒只需要送最新的一小段給地圖）
   static const chunk = 200;
   static const maxPoints = 20000;
@@ -83,17 +83,20 @@ class MapTrail {
       math.atan2((lon2 - lon1) * math.cos(lat1 * _rad), lat2 - lat1) / _rad;
 
   /// 回傳 true = 路線有變
-  bool add(double lat, double lon) {
+  bool add(double lat, double lon, {bool fresh = false, double step = minStep}) {
+    if (fresh) _freeze(); // 另起一段
     final l = _live;
     if (l.isEmpty) { l.addAll([lon, lat]); return true; }
     final n = l.length;
     final d = _meters(l[n - 1], l[n - 2], lat, lon);
-    if (d < minStep) return false;
+    if (d < step) return false;
     if (d > maxGap) { _freeze(); _live = [lon, lat]; return true; }
     if (n >= 4) {
       final a = _dir(l[n - 3], l[n - 4], l[n - 1], l[n - 2]), b = _dir(l[n - 3], l[n - 4], lat, lon);
       final turn = ((b - a + 540) % 360 - 180).abs();
-      if (turn < maxTurn && _meters(l[n - 3], l[n - 4], lat, lon) < maxStraight) {
+      final far = _meters(l[n - 3], l[n - 4], lat, lon);
+      // 往前才合併；原路折返（迴轉、倒車）要加點，不然會把走過的線縮回去
+      if (turn < maxTurn && far < maxStraight && far > _meters(l[n - 3], l[n - 4], l[n - 1], l[n - 2])) {
         l[n - 2] = lon; l[n - 1] = lat; // 直線：只移動終點
         return true;
       }

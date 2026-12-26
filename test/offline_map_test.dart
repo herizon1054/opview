@@ -19,6 +19,7 @@ import 'package:opview/selfdrive/ui/settings/map_regions.dart';
 import 'package:opview/selfdrive/ui/settings/viewer_settings_dialog.dart';
 import 'package:opview/selfdrive/ui/ui_palette.dart';
 import 'package:opview/services/map_follow.dart';
+import 'package:opview/services/map_roads.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -313,6 +314,7 @@ void main() {
       expect(r.bottom, lessThan(844 - 64));
       expect(find.text('© OpenStreetMap'), findsOneWidget);
       expect(find.text('GPS 定位中…'), findsOneWidget);
+      OfflineMapView.debugRoads = [RoadLine.of([(24.155, 120.65), (24.165, 120.65)])]; // 路線只畫在道路上
       gps.add(_pos(24.16, 120.65, speed: 12, heading: 45));
       await tester.pump(); await tester.pump();
       expect(find.text('GPS 定位中…'), findsNothing);
@@ -412,6 +414,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(Icons.swap_horiz)); await tester.pump();
       expect(s.splitSwapped, isFalse);
+      OfflineMapView.debugRoads = [RoadLine.of([(24.155, 120.65), (24.165, 120.65)])]; // 路線只畫在道路上
       gps.add(_pos(24.16, 120.65, speed: 12, heading: 45));
       await tester.pump();
       gps.add(_pos(24.161, 120.65, speed: 12, heading: 0));

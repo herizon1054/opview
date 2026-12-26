@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:opview/common/i18n.dart';
 import 'package:opview/services/map_follow.dart';
+import 'package:opview/services/map_roads.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:opview/selfdrive/ui/ui_palette.dart';
@@ -57,8 +58,13 @@ class OfflineMapView extends StatefulWidget {
   static MapFollow _follow = MapFollow();
   static double _zoomOffset = 0;
   static MapTrail trail = MapTrail();
+  static RoadSnap _snap = RoadSnap();
+  static final _roads = RoadTiles();
+  /// 測試用：取代地圖檔裡的道路
   @visibleForTesting
-  static void debugReset() { _follow = MapFollow(); _zoomOffset = 0; trail = MapTrail(); }
+  static List<RoadLine>? debugRoads;
+  @visibleForTesting
+  static void debugReset() { _follow = MapFollow(); _zoomOffset = 0; trail = MapTrail(); _snap = RoadSnap(); debugRoads = null; }
 
   @override
   State<OfflineMapView> createState() => _OfflineMapViewState();
@@ -197,8 +203,24 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     _follow.update(lat: p.latitude, lon: p.longitude, speed: p.speed, heading: p.heading);
     if (_gps != _Gps.ok || !_headingUp || first) setState(() => _gps = _Gps.ok);
     if (first) _pickRegion();
-    if (p.accuracy <= 30 && OfflineMapView.trail.add(p.latitude, p.longitude)) _pushTrail();
+    if (p.accuracy <= 30 && _addTrail(p)) _pushTrail();
     _push(first ? 0 : 1000);
+  }
+
+  /// 走過的路線只畫在道路上：對到離線地圖的道路，附近沒有路就不畫。回傳 true = 路線有變
+  bool _addTrail(Position p) {
+    final region = _shown;
+    final roads = OfflineMapView.debugRoads ??
+        (region == null ? null : OfflineMapView._roads.near(_data.pathOf(region), p.latitude, p.longitude));
+    if (roads == null) return false;
+    final s = OfflineMapView._snap.add(p.latitude, p.longitude, speed: p.speed, heading: p.heading, roads: roads);
+    if (s == null) return false;
+    var changed = false;
+    for (final (i, (lon, lat)) in s.points.indexed) {
+      // 路口轉折點要留著，間距只要 1 公尺
+      if (OfflineMapView.trail.add(lat, lon, fresh: s.fresh && i == 0, step: 1)) changed = true;
+    }
+    return changed;
   }
 
   void _everyFewSeconds() {

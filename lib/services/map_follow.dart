@@ -56,6 +56,7 @@ class MapFollow {
 }
 
 /// 走過的路線（地圖上的淺灰線）。只放在記憶體：App 重開就消失，直向 / 橫向切換時保留。
+///   opview 連線後才開始記（OfflineMapView），斷線期間不記，重新連線後另起一段。
 ///   直線合併成一段、轉彎才加點，長途也不會變慢；GPS 中斷後離太遠就另起一段，不畫直線穿過去。
 class MapTrail {
   static const minStep = 5.0; // 公尺：停等時的飄移不記
@@ -103,6 +104,13 @@ class MapTrail {
       _freeze();
       _live = [lon, lat]; // 接著同一點繼續
     }
+    return true;
+  }
+
+  /// 到此為止，下一點另起一段（opview 斷線時）。已畫的線保留；回傳 true = 固定部分有變，要重送
+  bool cut() {
+    if (_live.isEmpty) return false;
+    _freeze();
     return true;
   }
 

@@ -16,6 +16,7 @@ import 'package:opview/services/map_follow.dart';
 import 'package:opview/services/offline_map.dart';
 import 'package:opview/services/viewer_settings.dart';
 import 'package:opview/selfdrive/ui/ui_palette.dart';
+import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/selfdrive/ui/settings/map_regions.dart' show showMapRegions;
 
 /// 車子在地圖上的高度比例（和 OpviewMap.kt 的 CAR_Y 相同）
@@ -23,6 +24,8 @@ const mapCarY = .68;
 
 class OfflineMapView extends StatefulWidget {
   final ViewerSettings settings;
+  /// 看 opview 有沒有連線：連線後才畫走過的路線（地圖本身不用等連線）
+  final UIState uiState;
   /// 地圖最小高度：不到就不顯示
   static const double minHeight = 130;
   /// 原版版面（沒有儀表卡片）：外框用中性灰，不跟介面配色
@@ -33,7 +36,7 @@ class OfflineMapView extends StatefulWidget {
   final EdgeInsets safe;
   /// 貼齊螢幕邊緣（全螢幕）：不用圓角
   final bool square;
-  const OfflineMapView({super.key, required this.settings, this.classic = false, this.onSwap,
+  const OfflineMapView({super.key, required this.settings, required this.uiState, this.classic = false, this.onSwap,
       this.safe = EdgeInsets.zero, this.square = false});
 
   static const double frameWidth = 2, radius = 14; // 圓角同儀表卡片、語音按鈕
@@ -197,7 +200,13 @@ class _OfflineMapViewState extends State<OfflineMapView> with WidgetsBindingObse
     _follow.update(lat: p.latitude, lon: p.longitude, speed: p.speed, heading: p.heading);
     if (_gps != _Gps.ok || !_headingUp || first) setState(() => _gps = _Gps.ok);
     if (first) _pickRegion();
-    if (p.accuracy <= 30 && OfflineMapView.trail.add(p.latitude, p.longitude)) _pushTrail();
+    // 走過的路線：opview 連線後才開始畫；斷線期間不畫，重新連線後另起一段（不畫直線穿過去）
+    final trail = OfflineMapView.trail;
+    if (widget.uiState.isConnected
+        ? p.accuracy <= 30 && trail.add(p.latitude, p.longitude)
+        : trail.cut()) {
+      _pushTrail();
+    }
     _push(first ? 0 : 1000);
   }
 

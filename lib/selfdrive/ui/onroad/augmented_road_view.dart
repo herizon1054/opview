@@ -916,7 +916,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           final map = Expanded(key: const ValueKey('split-map'), child: Padding(padding: EdgeInsets.all(margin), child: MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling, padding: mapSafe),
             child: Stack(fit: StackFit.expand, children: [
-              OfflineMapView(settings: widget.settings!, classic: true, safe: mapSafe, square: !showBar,
+              OfflineMapView(settings: widget.settings!, uiState: widget.uiState, classic: true, safe: mapSafe, square: !showBar,
                 onSwap: () { widget.settings!.setSplitSwapped(!swapped); setState(() {}); }),
               // 放地圖右下角：不會蓋到行車畫面
               if (!_showRail && widget.showControls) _exitFullscreenButton(bottom: true),
